@@ -14,7 +14,6 @@
   "type": "commonjs",
   "dependencies": {
     "express": "^5.2.1",
-    "hdf5-io": "^0.0.33",
     "three": "^0.181.2"
   },
   "devDependencies": {

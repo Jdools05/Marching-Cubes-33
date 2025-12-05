@@ -1,7 +1,7 @@
-from flask import Flask, send_from_directory, jsonify
+import numpy as np
+from flask import Flask, send_from_directory, jsonify, send_file, Response
 import mri_data_reader as mri_reader
 import os
-
 
 # Serve static files from project root so existing files like `index.html`,
 # `main.js`, `grid-display.js`, `marching-cubes.js`, etc. are available at their paths.
@@ -19,21 +19,17 @@ def mri_display():
 
 @app.route('/api/file-options')
 def file_options():
-    """ provide list of available MRI data files """
-    # We want a recursive listing in the nifti directory
-    found_files = []
-    for root, dirs, files in os.walk('mri-data\\dataset\\Nifti'):
-        for file in files:
-            found_files.append(file)
-    # filter to only include .nii or .nii.gz files
-    files = [f for f in found_files if f.endswith('.nii') or f.endswith('.nii.gz')]
-    return jsonify(files)
+    return jsonify(mri_reader.file_options())
 
-@app.route('/mri-data/<path:filename>')
+@app.route('/api/mri-data/<path:filename>')
 def mri_data(filename):
-    # serve files from `mri-data` directory
-    data = mri_reader.load_mri_data(f'mri-data/{filename}')
-    return jsonify(data.tolist())
+    data = mri_reader.mri_data(filename)
+    # header: [d0, d1, d2, dtype_code, padding...]
+    dims = np.array(data.shape, dtype=np.int32).tobytes()
+    dtype_code = bytes([1]) + bytes(3)  # float32 = code 1 + 3 bytes padding
+    body = data.tobytes()
+    blob = dims + dtype_code + body
+    return Response(blob, mimetype="application/octet-stream")
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)

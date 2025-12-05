@@ -1,21 +1,21 @@
 import * as THREE from 'three';
 import {createGrid, fillSphere, forEachCell, makePointCloud, makeVoxelMesh} from './grid-display.js';
-import { marchingCubes } from './marching-cubes.js';
-import { marchingCubes33 } from './marching-cubes-33.js';
+import {marchingCubes} from './marching-cubes.js';
+import {marchingCubes33} from './marching-cubes-33.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x202025);
 
-const camera = new THREE.PerspectiveCamera( 75, window.innerWidth / window.innerHeight, 0.1, 1000 );
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize( window.innerWidth, window.innerHeight );
-renderer.setAnimationLoop( animate );
-document.body.appendChild( renderer.domElement );
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setAnimationLoop(animate);
+document.body.appendChild(renderer.domElement);
 
-const controls = new OrbitControls( camera, renderer.domElement );
-camera.position.set( 10, 10, 18 );
+const controls = new OrbitControls(camera, renderer.domElement);
+camera.position.set(10, 10, 18);
 controls.target.set(0, 0, 0);
 controls.update();
 
@@ -43,34 +43,40 @@ function toroidalField(x, y, z, grid) {
     const dist = Math.sqrt(q * q + dx * dx);
     return 1.0 - dist / r2; // linear falloff
 }
+
 forEachCell(grid, (x, y, z) => {
     const v = toroidalField(x, y, z, grid);
     grid.data[x + y * grid.size + z * grid.size * grid.size] = v;
 });
 
 // Create voxel mesh from grid (for debug)
-const voxelMesh = makeVoxelMesh(THREE, grid, { threshold: 0.5, cellSize: 1, color: 0x00ff00 });
+const voxelMesh = makeVoxelMesh(THREE, grid, {threshold: 0.5, cellSize: 1, color: 0x00ff00});
 // voxelMesh.position.x = -9; // widen spacing for comparison
 
 // Marching Cubes surface from the same grid
 const isoLevel = 0.6
-const mcGeom = marchingCubes(grid, isoLevel, { cellSize: 1, center: true });
-const mcMat = new THREE.MeshStandardMaterial({ color: 0xff8800, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
+const mcGeom = marchingCubes(grid, isoLevel, {cellSize: 1, center: true});
+const mcMat = new THREE.MeshStandardMaterial({color: 0xff8800, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide});
 const mcMesh = new THREE.Mesh(mcGeom, mcMat);
 mcMesh.castShadow = true;
 mcMesh.receiveShadow = true;
 mcMesh.position.x = 0; // center
 
 // MC33 surface for comparison
-let mc33Geom = marchingCubes33(grid, isoLevel, { cellSize: 1, center: true });
-const mc33Mat = new THREE.MeshStandardMaterial({ color: 0x0000ff, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
+let mc33Geom = marchingCubes33(grid, isoLevel, {cellSize: 1, center: true});
+const mc33Mat = new THREE.MeshStandardMaterial({
+    color: 0x0000ff,
+    metalness: 0.1,
+    roughness: 0.6,
+    side: THREE.DoubleSide
+});
 const mc33Mesh = new THREE.Mesh(mc33Geom, mc33Mat);
 mc33Mesh.castShadow = true;
 mc33Mesh.receiveShadow = true;
 // mc33Mesh.position.x = 9; // offset right
 const mc33Wire = new THREE.LineSegments(
     new THREE.WireframeGeometry(mc33Geom),
-    new THREE.LineBasicMaterial({ color: 0xff8800 }) // linewidth is ignored on most platforms
+    new THREE.LineBasicMaterial({color: 0xff8800}) // linewidth is ignored on most platforms
 );
 mc33Wire.position.x = 9;
 
@@ -80,35 +86,93 @@ mc33Wire.position.x = 9;
 // scene.add(axesHelper);
 
 // Point cloud helper
-const points = makePointCloud(THREE, grid, { threshold: -10, cellSize: 1, alpha: (v) => Math.max(0.6 + 0.85 * v, 0.1 )});
+const points = makePointCloud(THREE, grid, {threshold: -10, cellSize: 1, alpha: (v) => Math.max(0.6 + 0.85 * v, 0.1)});
 
 scene.add(voxelMesh, mcMesh, mc33Mesh, points);
 
 // Hook up static HTML checkboxes
-const cbVox  = document.getElementById('toggle-voxels');
-const cbMC   = document.getElementById('toggle-mc');
+const cbVox = document.getElementById('toggle-voxels');
+const cbMC = document.getElementById('toggle-mc');
 const cbMC33 = document.getElementById('toggle-mc33');
-const cbPts  = document.getElementById('toggle-points');
+const cbPts = document.getElementById('toggle-points');
 
 // Initial visibility from checkbox states
 voxelMesh.visible = cbVox?.checked ?? false;
-mcMesh.visible    = cbMC?.checked ?? false;
-mc33Mesh.visible  = cbMC33?.checked ?? false;
-points.visible    = cbPts?.checked ?? true;
+mcMesh.visible = cbMC?.checked ?? false;
+mc33Mesh.visible = cbMC33?.checked ?? false;
+points.visible = cbPts?.checked ?? true;
 
 // Update on change
-cbVox?.addEventListener('change', () => { voxelMesh.visible = cbVox.checked; });
-cbMC?.addEventListener('change', () => { mcMesh.visible = cbMC.checked; });
-cbMC33?.addEventListener('change', () => { mc33Mesh.visible = cbMC33.checked; });
-cbPts?.addEventListener('change', () => { points.visible = cbPts.checked; });
-
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+cbVox?.addEventListener('change', () => {
+    voxelMesh.visible = cbVox.checked;
+});
+cbMC?.addEventListener('change', () => {
+    mcMesh.visible = cbMC.checked;
+});
+cbMC33?.addEventListener('change', () => {
+    mc33Mesh.visible = cbMC33.checked;
+});
+cbPts?.addEventListener('change', () => {
+    points.visible = cbPts.checked;
 });
 
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+document.addEventListener('file-selected', (e) => {
+    const selected = e.detail;
+    // call your loader; replace `loadFile` with your actual function
+    if (typeof loadFile === 'function') loadFile(selected).then(r =>
+        console.log('Loaded file data:', r));
+    else console.log('Selected file:', selected);
+});
+
+async function loadFile(filename) {
+    const res = await fetch(`/api/mri-data/${encodeURIComponent(filename)}`);
+    const buffer = await res.arrayBuffer();
+
+    const view = new DataView(buffer);
+
+    // Read dimensions
+    const d0 = view.getInt32(0, true);
+    const d1 = view.getInt32(4, true);
+    const d2 = view.getInt32(8, true);
+
+    // dtype code
+    const dtypeCode = view.getUint8(12);
+
+    let TypedArrayConstructor;
+    let byteSize;
+
+    if (dtypeCode === 1) { // float32
+        TypedArrayConstructor = Float32Array;
+        byteSize = 4;
+    } else if (dtypeCode === 2) { // float64
+        TypedArrayConstructor = Float64Array;
+        byteSize = 8;
+    } else if (dtypeCode === 3) {
+        TypedArrayConstructor = Int32Array;
+        byteSize = 4;
+    }
+
+    // Start of actual tensor data
+    const dataStart = 16; // 12 bytes dims + 4 bytes dtype/padding
+
+    // Create typed array view
+    const arr = new TypedArrayConstructor(buffer, dataStart);
+
+    // Optionally reshape for convenience
+    const matrix = {shape: [d0, d1, d2], data: arr};
+
+    console.log(matrix);
+    return matrix;
+}
+
+
 function animate() {
-  controls.update();
-  renderer.render( scene, camera );
+    controls.update();
+    renderer.render(scene, camera);
 }
