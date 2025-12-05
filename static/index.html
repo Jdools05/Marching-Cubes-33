@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>MC33 Demo</title>
+    <style>
+        body { margin: 0; overflow: hidden; }
+        #layer-panel {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            background: rgba(32,32,37,0.85);
+            padding: 8px 10px;
+            border-radius: 6px;
+            color: #fff;
+            font: 12px/1.2 system-ui, Segoe UI, Roboto, sans-serif;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+            user-select: none;
+            z-index: 1000;
+        }
+        #layer-panel label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin: 4px 0;
+            cursor: pointer;
+        }
+    </style>
+    <script type="importmap">
+        {
+          "imports": {
+            "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+          }
+        }
+    </script>
+</head>
+<body>
+<div id="layer-panel" aria-label="Layer toggles">
+    <label><input type="checkbox" id="toggle-voxels"> Voxels</label>
+    <label><input type="checkbox" id="toggle-mc"> Marching Cubes</label>
+    <label><input type="checkbox" id="toggle-mc33"> MC33</label>
+    <label><input type="checkbox" id="toggle-points" checked> Points</label>
+</div>
+<script type="module" src="/main.js"></script>
+</body>
+</html>
