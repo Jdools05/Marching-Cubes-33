@@ -166,11 +166,52 @@ async function loadFile(filename) {
 
     // Optionally reshape for convenience
     const matrix = {shape: [d0, d1, d2], data: arr};
-
-    console.log(matrix);
     return matrix;
 }
 
+async function populateFileSelect() {
+    const sel = document.getElementById('file-select');
+    try {
+        const res = await fetch('/api/file-options');
+        if (!res.ok) throw new Error(res.statusText);
+        let items = await res.json(); // expect array of strings or objects
+        sel.innerHTML = '';
+        // add an explicit empty option as the default
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = 'Select a file';
+        sel.appendChild(emptyOpt);
+        sel.value = ''; // ensure empty is selected
+
+        if (!Array.isArray(items)) items = [];
+        items.forEach(it => {
+            const opt = document.createElement('option');
+            if (typeof it === 'string') {
+                opt.value = it;
+                opt.textContent = it;
+            } else {
+                // support { value, label } or { id, name }
+                opt.value = it.value ?? it.id ?? JSON.stringify(it);
+                opt.textContent = it.label ?? it.name ?? opt.value;
+            }
+            sel.appendChild(opt);
+        });
+        sel.disabled = false;
+        // emit initial selection if any
+        if (sel.value) {
+            document.dispatchEvent(new CustomEvent('file-selected', { detail: sel.value }));
+        }
+    } catch (err) {
+        sel.innerHTML = '<option>Error loading</option>';
+        console.error('Failed to load file options:', err);
+    }
+}
+
+populateFileSelect();
+
+document.getElementById('file-select').addEventListener('change', (e) => {
+    document.dispatchEvent(new CustomEvent('file-selected', { detail: e.target.value }));
+});
 
 function animate() {
     controls.update();

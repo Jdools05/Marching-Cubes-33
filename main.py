@@ -1,5 +1,5 @@
 import numpy as np
-from flask import Flask, send_from_directory, jsonify, send_file, Response
+from flask import Flask, send_from_directory, jsonify, send_file, Response, url_for
 import mri_data_reader as mri_reader
 import os
 
@@ -11,6 +11,11 @@ app = Flask(__name__, static_folder='./static', static_url_path='')
 def index():
     # serve `index.html` from project root
     return app.send_static_file('index.html')
+
+@app.route('/favicon.ico')
+def favicon():
+    return send_from_directory(os.path.join(app.root_path, 'static'),
+                               'favicon.ico', mimetype='image/vnd.microsoft.icon')
 
 @app.route('/mri')
 def mri_display():
