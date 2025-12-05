@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {createGrid, fillSphere, forEachCell, makePointCloud, makeVoxelMesh} from './grid-display.js';
+import {createGrid, createGridFromMatrix, fillSphere, forEachCell, makePointCloud, makeVoxelMesh} from './grid-display.js';
 import {marchingCubes} from './marching-cubes.js';
 import {marchingCubes33} from './marching-cubes-33.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -26,14 +26,26 @@ const dir = new THREE.DirectionalLight(0xffffff, 1.5);
 dir.position.set(10, 20, 10);
 scene.add(dir);
 
-const grid = createGrid(32, 0);
+// Current grid and meshes - stored globally so they can be updated
+let grid = createGrid(32, 0);
+let voxelMesh = null;
+let mcMesh = null;
+let mc33Mesh = null;
+let points = null;
+
+// ISO level for marching cubes
+const isoLevel = 0.6;
+
 // Keep the sphere comfortably inside the grid to avoid boundary artifacts
 // fillSphere(grid, { x: 8, y: 8, z: 8 }, 6.0, { mode: 'smooth' });
 // Try different functions
 function toroidalField(x, y, z, grid) {
-    const cx = (grid.size - 1) / 2;
-    const cy = (grid.size - 1) / 2;
-    const cz = (grid.size - 1) / 2;
+    const sizeX = grid.sizeX ?? grid.size;
+    const sizeY = grid.sizeY ?? grid.size;
+    const sizeZ = grid.sizeZ ?? grid.size;
+    const cx = (sizeX - 1) / 2;
+    const cy = (sizeY - 1) / 2;
+    const cz = (sizeZ - 1) / 2;
     const r1 = 7.0; // major radius
     const r2 = 4.0; // minor radius
     const dx = x - cx;
@@ -44,76 +56,126 @@ function toroidalField(x, y, z, grid) {
     return 1.0 - dist / r2; // linear falloff
 }
 
+// Initialize with default toroidal field
 forEachCell(grid, (x, y, z) => {
     const v = toroidalField(x, y, z, grid);
     grid.data[x + y * grid.size + z * grid.size * grid.size] = v;
 });
 
-// Create voxel mesh from grid (for debug)
-const voxelMesh = makeVoxelMesh(THREE, grid, {threshold: 0.5, cellSize: 1, color: 0x00ff00});
-// voxelMesh.position.x = -9; // widen spacing for comparison
-
-// Marching Cubes surface from the same grid
-const isoLevel = 0.6
-const mcGeom = marchingCubes(grid, isoLevel, {cellSize: 1, center: true});
+// Materials for meshes (reusable)
+const voxelMaterial = new THREE.MeshStandardMaterial({color: 0x00ff00});
 const mcMat = new THREE.MeshStandardMaterial({color: 0xff8800, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide});
-const mcMesh = new THREE.Mesh(mcGeom, mcMat);
-mcMesh.castShadow = true;
-mcMesh.receiveShadow = true;
-mcMesh.position.x = 0; // center
+const mc33Mat = new THREE.MeshStandardMaterial({color: 0x0000ff, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide});
 
-// MC33 surface for comparison
-let mc33Geom = marchingCubes33(grid, isoLevel, {cellSize: 1, center: true});
-const mc33Mat = new THREE.MeshStandardMaterial({
-    color: 0x0000ff,
-    metalness: 0.1,
-    roughness: 0.6,
-    side: THREE.DoubleSide
-});
-const mc33Mesh = new THREE.Mesh(mc33Geom, mc33Mat);
-mc33Mesh.castShadow = true;
-mc33Mesh.receiveShadow = true;
-// mc33Mesh.position.x = 9; // offset right
-const mc33Wire = new THREE.LineSegments(
-    new THREE.WireframeGeometry(mc33Geom),
-    new THREE.LineBasicMaterial({color: 0xff8800}) // linewidth is ignored on most platforms
-);
-mc33Wire.position.x = 9;
-
-// scene.add(mc33Wire);
-// Add axes helper
-// const axesHelper = new THREE.AxesHelper(10);
-// scene.add(axesHelper);
-
-// Point cloud helper
-const points = makePointCloud(THREE, grid, {threshold: -10, cellSize: 1, alpha: (v) => Math.max(0.6 + 0.85 * v, 0.1)});
-
-scene.add(voxelMesh, mcMesh, mc33Mesh, points);
-
-// Hook up static HTML checkboxes
+// Hook up static HTML checkboxes (declare early so rebuildMeshes can reference them)
 const cbVox = document.getElementById('toggle-voxels');
 const cbMC = document.getElementById('toggle-mc');
 const cbMC33 = document.getElementById('toggle-mc33');
 const cbPts = document.getElementById('toggle-points');
 
+/**
+ * Rebuild all meshes from the current grid data
+ */
+function rebuildMeshes() {
+    // Store visibility states before removing
+    const voxelVisible = voxelMesh?.visible ?? (cbVox?.checked ?? false);
+    const mcVisible = mcMesh?.visible ?? (cbMC?.checked ?? false);
+    const mc33Visible = mc33Mesh?.visible ?? (cbMC33?.checked ?? false);
+    const pointsVisible = points?.visible ?? (cbPts?.checked ?? true);
+
+    // Remove old meshes from scene
+    if (voxelMesh) {
+        scene.remove(voxelMesh);
+        voxelMesh.geometry?.dispose();
+    }
+    if (mcMesh) {
+        scene.remove(mcMesh);
+        mcMesh.geometry?.dispose();
+    }
+    if (mc33Mesh) {
+        scene.remove(mc33Mesh);
+        mc33Mesh.geometry?.dispose();
+    }
+    if (points) {
+        scene.remove(points);
+        points.geometry?.dispose();
+    }
+
+    // Create new voxel mesh
+    voxelMesh = makeVoxelMesh(THREE, grid, {threshold: 0.5, cellSize: 1, color: 0x00ff00});
+    voxelMesh.visible = voxelVisible;
+
+    // Create new marching cubes mesh
+    const mcGeom = marchingCubes(grid, isoLevel, {cellSize: 1, center: true});
+    mcMesh = new THREE.Mesh(mcGeom, mcMat);
+    mcMesh.castShadow = true;
+    mcMesh.receiveShadow = true;
+    mcMesh.visible = mcVisible;
+
+    // Create new MC33 mesh
+    const mc33Geom = marchingCubes33(grid, isoLevel, {cellSize: 1, center: true});
+    mc33Mesh = new THREE.Mesh(mc33Geom, mc33Mat);
+    mc33Mesh.castShadow = true;
+    mc33Mesh.receiveShadow = true;
+    mc33Mesh.visible = mc33Visible;
+
+    // Create new point cloud
+    points = makePointCloud(THREE, grid, {threshold: -10, cellSize: 1, alpha: (v) => Math.max(0.6 + 0.85 * v, 0.1)});
+    points.visible = pointsVisible;
+
+    // Add all meshes to scene
+    scene.add(voxelMesh, mcMesh, mc33Mesh, points);
+
+    // Update camera to fit new grid dimensions
+    const sizeX = grid.sizeX ?? grid.size;
+    const sizeY = grid.sizeY ?? grid.size;
+    const sizeZ = grid.sizeZ ?? grid.size;
+    const maxDim = Math.max(sizeX, sizeY, sizeZ);
+
+    // Adjust camera position based on grid size
+    const distance = maxDim * 1.5;
+    camera.position.set(distance * 0.6, distance * 0.6, distance);
+    controls.target.set(0, 0, 0);
+    controls.update();
+
+    console.log(`Rebuilt meshes for grid: ${sizeX}x${sizeY}x${sizeZ}`);
+}
+
+/**
+ * Load MRI data and rebuild the grid and meshes
+ */
+function loadMRIData(matrix) {
+    // Create new grid from matrix data
+    grid = createGridFromMatrix(matrix);
+
+    console.log(`Loaded MRI data: ${matrix.shape.join('x')}, range: ${grid.originalMin} to ${grid.originalMax}`);
+
+    // Rebuild all meshes with new grid
+    rebuildMeshes();
+}
+
+// Initial mesh creation
+rebuildMeshes();
+
+
 // Initial visibility from checkbox states
-voxelMesh.visible = cbVox?.checked ?? false;
-mcMesh.visible = cbMC?.checked ?? false;
-mc33Mesh.visible = cbMC33?.checked ?? false;
-points.visible = cbPts?.checked ?? true;
+if (voxelMesh) voxelMesh.visible = cbVox?.checked ?? false;
+if (mcMesh) mcMesh.visible = cbMC?.checked ?? false;
+if (mc33Mesh) mc33Mesh.visible = cbMC33?.checked ?? false;
+if (points) points.visible = cbPts?.checked ?? true;
 
 // Update on change
 cbVox?.addEventListener('change', () => {
-    voxelMesh.visible = cbVox.checked;
+    if (voxelMesh) voxelMesh.visible = cbVox.checked;
 });
 cbMC?.addEventListener('change', () => {
-    mcMesh.visible = cbMC.checked;
+    if (mcMesh) mcMesh.visible = cbMC.checked;
 });
 cbMC33?.addEventListener('change', () => {
-    mc33Mesh.visible = cbMC33.checked;
+    if (mc33Mesh) mc33Mesh.visible = cbMC33.checked;
 });
 cbPts?.addEventListener('change', () => {
-    points.visible = cbPts.checked;
+    if (points) points.visible = cbPts.checked;
 });
 
 window.addEventListener('resize', () => {
@@ -122,12 +184,17 @@ window.addEventListener('resize', () => {
     renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-document.addEventListener('file-selected', (e) => {
+document.addEventListener('file-selected', async (e) => {
     const selected = e.detail;
-    // call your loader; replace `loadFile` with your actual function
-    if (typeof loadFile === 'function') loadFile(selected).then(r =>
-        console.log('Loaded file data:', r));
-    else console.log('Selected file:', selected);
+    if (!selected) return; // Ignore empty selection
+
+    try {
+        const matrix = await loadFile(selected);
+        console.log('Loaded file data:', matrix);
+        loadMRIData(matrix);
+    } catch (err) {
+        console.error('Failed to load file:', err);
+    }
 });
 
 async function loadFile(filename) {

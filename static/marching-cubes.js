@@ -16,9 +16,11 @@ const cornerOffset = [
 ];
 
 function valueAt(grid, x, y, z) {
-  const n = grid.size;
-  if (x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= n) return 0;
-  return grid.data[x + y * n + z * n * n];
+  const sizeX = grid.sizeX ?? grid.size;
+  const sizeY = grid.sizeY ?? grid.size;
+  const sizeZ = grid.sizeZ ?? grid.size;
+  if (x < 0 || y < 0 || z < 0 || x >= sizeX || y >= sizeY || z >= sizeZ) return 0;
+  return grid.data[x + y * sizeX + z * sizeX * sizeY];
 }
 
 function gradientAt(grid, x, y, z) {
@@ -31,8 +33,12 @@ function gradientAt(grid, x, y, z) {
 export function marchingCubes(grid, isoLevel = 0.5, opts = {}) {
   const cellSize = opts.cellSize ?? 1;
   const center = opts.center ?? true;
-  const size = grid.size;
-  const half = (size - 1) * 0.5 * cellSize;
+  const sizeX = grid.sizeX ?? grid.size;
+  const sizeY = grid.sizeY ?? grid.size;
+  const sizeZ = grid.sizeZ ?? grid.size;
+  const halfX = (sizeX - 1) * 0.5 * cellSize;
+  const halfY = (sizeY - 1) * 0.5 * cellSize;
+  const halfZ = (sizeZ - 1) * 0.5 * cellSize;
 
   const positions = [];
   const normals = [];
@@ -44,19 +50,19 @@ export function marchingCubes(grid, isoLevel = 0.5, opts = {}) {
 
   const geom = new THREE.BufferGeometry();
 
-  for (let z = 0; z < size - 1; z++) {
-    for (let y = 0; y < size - 1; y++) {
-      for (let x = 0; x < size - 1; x++) {
+  for (let z = 0; z < sizeZ - 1; z++) {
+    for (let y = 0; y < sizeY - 1; y++) {
+      for (let x = 0; x < sizeX - 1; x++) {
         // Corner positions & scalar values
         for (let i = 0; i < 8; i++) {
           const cx = x + cornerOffset[i].x;
           const cy = y + cornerOffset[i].y;
           const cz = z + cornerOffset[i].z;
-          const wx = cx * cellSize - (center ? half : 0);
-          const wy = cy * cellSize - (center ? half : 0);
-          const wz = cz * cellSize - (center ? half : 0);
+          const wx = cx * cellSize - (center ? halfX : 0);
+          const wy = cy * cellSize - (center ? halfY : 0);
+          const wz = cz * cellSize - (center ? halfZ : 0);
           p[i] = new THREE.Vector3(wx, wy, wz);
-          val[i] = grid.data[cx + cy * size + cz * size * size];
+          val[i] = grid.data[cx + cy * sizeX + cz * sizeX * sizeY];
         }
 
         // Gradients at corners for smooth normals

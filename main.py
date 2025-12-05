@@ -29,6 +29,11 @@ def file_options():
 @app.route('/api/mri-data/<path:filename>')
 def mri_data(filename):
     data = mri_reader.mri_data(filename)
+    # normalize data to 0-1
+    data = data.astype(np.float32)
+    data -= data.min()
+    data /= data.max()
+    # construct binary blob
     # header: [d0, d1, d2, dtype_code, padding...]
     dims = np.array(data.shape, dtype=np.int32).tobytes()
     dtype_code = bytes([1]) + bytes(3)  # float32 = code 1 + 3 bytes padding
