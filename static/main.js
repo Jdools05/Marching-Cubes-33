@@ -1,35 +1,14 @@
-import * as THREE from 'three';
-import {createGrid, fillSphere, forEachCell, makePointCloud, makeVoxelMesh} from './grid-display.js';
-import { marchingCubes } from './marching-cubes.js';
-import { marchingCubes33 } from './marching-cubes-33.js';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x202025);
-
-const camera = new THREE.PerspectiveCamera( 75, window.innerWidth / window.innerHeight, 0.1, 1000 );
-
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize( window.innerWidth, window.innerHeight );
-renderer.setAnimationLoop( animate );
-document.body.appendChild( renderer.domElement );
-
-const controls = new OrbitControls( camera, renderer.domElement );
-camera.position.set( 10, 10, 18 );
-controls.target.set(0, 0, 0);
-controls.update();
-
-// Basic lighting
-const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
-scene.add(hemi);
-const dir = new THREE.DirectionalLight(0xffffff, 1.5);
-dir.position.set(10, 20, 10);
-scene.add(dir);
-
+import {createGrid, forEachCell} from './grid-display.js';
+import {createScene, startAnimationLoop} from './scene-setup.js';
+import {initLoadingOverlay, showLoading, hideLoading, updateProgress, nextFrame} from './loading-utils.js';
+import {buildMeshes, disposeMeshes, addMeshesToScene, applyVisibility, setupVisibilityToggles, setupThresholdControls} from './mesh-builder.js';
+// Initialize scene
+const {scene, camera, renderer, controls} = createScene();
+startAnimationLoop({scene, camera, renderer, controls});
+// Initialize loading overlay
+initLoadingOverlay();
+// Create grid with toroidal field
 const grid = createGrid(32, 0);
-// Keep the sphere comfortably inside the grid to avoid boundary artifacts
-// fillSphere(grid, { x: 8, y: 8, z: 8 }, 6.0, { mode: 'smooth' });
-// Try different functions
 function toroidalField(x, y, z, grid) {
     const cx = (grid.size - 1) / 2;
     const cy = (grid.size - 1) / 2;
@@ -47,68 +26,71 @@ forEachCell(grid, (x, y, z) => {
     const v = toroidalField(x, y, z, grid);
     grid.data[x + y * grid.size + z * grid.size * grid.size] = v;
 });
-
-// Create voxel mesh from grid (for debug)
-const voxelMesh = makeVoxelMesh(THREE, grid, { threshold: 0.5, cellSize: 1, color: 0x00ff00 });
-// voxelMesh.position.x = -9; // widen spacing for comparison
-
-// Marching Cubes surface from the same grid
-const isoLevel = 0.6
-const mcGeom = marchingCubes(grid, isoLevel, { cellSize: 1, center: true });
-const mcMat = new THREE.MeshStandardMaterial({ color: 0xff8800, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
-const mcMesh = new THREE.Mesh(mcGeom, mcMat);
-mcMesh.castShadow = true;
-mcMesh.receiveShadow = true;
-mcMesh.position.x = 0; // center
-
-// MC33 surface for comparison
-let mc33Geom = marchingCubes33(grid, isoLevel, { cellSize: 1, center: true });
-const mc33Mat = new THREE.MeshStandardMaterial({ color: 0x0000ff, metalness: 0.1, roughness: 0.6, side: THREE.DoubleSide });
-const mc33Mesh = new THREE.Mesh(mc33Geom, mc33Mat);
-mc33Mesh.castShadow = true;
-mc33Mesh.receiveShadow = true;
-// mc33Mesh.position.x = 9; // offset right
-const mc33Wire = new THREE.LineSegments(
-    new THREE.WireframeGeometry(mc33Geom),
-    new THREE.LineBasicMaterial({ color: 0xff8800 }) // linewidth is ignored on most platforms
-);
-mc33Wire.position.x = 9;
-
-// scene.add(mc33Wire);
-// Add axes helper
-// const axesHelper = new THREE.AxesHelper(10);
-// scene.add(axesHelper);
-
-// Point cloud helper
-const points = makePointCloud(THREE, grid, { threshold: -10, cellSize: 1, alpha: (v) => Math.max(0.6 + 0.85 * v, 0.1 )});
-
-scene.add(voxelMesh, mcMesh, mc33Mesh, points);
-
-// Hook up static HTML checkboxes
-const cbVox  = document.getElementById('toggle-voxels');
-const cbMC   = document.getElementById('toggle-mc');
-const cbMC33 = document.getElementById('toggle-mc33');
-const cbPts  = document.getElementById('toggle-points');
-
-// Initial visibility from checkbox states
-voxelMesh.visible = cbVox?.checked ?? false;
-mcMesh.visible    = cbMC?.checked ?? false;
-mc33Mesh.visible  = cbMC33?.checked ?? false;
-points.visible    = cbPts?.checked ?? true;
-
-// Update on change
-cbVox?.addEventListener('change', () => { voxelMesh.visible = cbVox.checked; });
-cbMC?.addEventListener('change', () => { mcMesh.visible = cbMC.checked; });
-cbMC33?.addEventListener('change', () => { mc33Mesh.visible = cbMC33.checked; });
-cbPts?.addEventListener('change', () => { points.visible = cbPts.checked; });
-
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
-
-function animate() {
-  controls.update();
-  renderer.render( scene, camera );
+// Current meshes state
+let meshes = {
+    voxelMesh: null,
+    mcMesh: null,
+    mc33Mesh: null,
+    points: null
+};
+// ISO level for marching cubes (mutable via slider)
+let isoLevel = 0.6;
+// Checkbox references
+const checkboxes = {
+    cbVox: document.getElementById('toggle-voxels'),
+    cbMC: document.getElementById('toggle-mc'),
+    cbMC33: document.getElementById('toggle-mc33'),
+    cbPts: document.getElementById('toggle-points')
+};
+/**
+ * Rebuild all meshes from the current grid data
+ */
+async function rebuildMeshes() {
+    // Store visibility states before removing
+    const visibilityState = {
+        voxel: meshes.voxelMesh?.visible ?? (checkboxes.cbVox?.checked ?? false),
+        mc: meshes.mcMesh?.visible ?? (checkboxes.cbMC?.checked ?? false),
+        mc33: meshes.mc33Mesh?.visible ?? (checkboxes.cbMC33?.checked ?? false),
+        points: meshes.points?.visible ?? (checkboxes.cbPts?.checked ?? true)
+    };
+    updateProgress('Clearing old meshes...', 2);
+    await nextFrame();
+    // Remove old meshes
+    disposeMeshes(scene, meshes);
+    await nextFrame();
+    // Build new meshes
+    meshes = await buildMeshes(grid, isoLevel, {
+        pointCloudAlpha: (v) => Math.max(0.6 + 0.85 * v, 0.1)
+    });
+    // Restore visibility
+    meshes.voxelMesh.visible = visibilityState.voxel;
+    meshes.mcMesh.visible = visibilityState.mc;
+    meshes.mc33Mesh.visible = visibilityState.mc33;
+    meshes.points.visible = visibilityState.points;
+    // Add to scene
+    addMeshesToScene(scene, meshes);
+    console.log('Rebuilt meshes with ISO level: ' + isoLevel);
 }
+// Setup visibility toggle listeners
+setupVisibilityToggles(checkboxes, () => meshes);
+// Setup threshold controls
+setupThresholdControls(async (newThreshold) => {
+    if (newThreshold !== isoLevel) {
+        isoLevel = newThreshold;
+        console.log('Applying new ISO threshold: ' + isoLevel);
+        showLoading('Recalculating meshes...', 0);
+        await nextFrame();
+        await rebuildMeshes();
+        hideLoading();
+    }
+});
+// Initial mesh creation with loading screen
+async function initialize() {
+    showLoading('Initializing scene...', 0);
+    await nextFrame();
+    await rebuildMeshes();
+    applyVisibility(meshes, checkboxes);
+    hideLoading();
+}
+initialize();
+

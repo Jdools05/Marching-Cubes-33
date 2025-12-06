@@ -159,6 +159,81 @@ export function makeVoxelMesh(THREE, grid, opts = {}) {
   return mesh;
 }
 
+// Async version with progress callback
+export async function makeVoxelMeshAsync(THREE, grid, opts = {}, onProgress = null) {
+  const {
+    threshold = 0.5,
+    cellSize = 1,
+    color = 0x44aa88,
+  } = opts;
+
+  const sizeX = grid.sizeX ?? grid.size;
+  const sizeY = grid.sizeY ?? grid.size;
+  const sizeZ = grid.sizeZ ?? grid.size;
+  const { data } = grid;
+
+  const geometry = new THREE.BoxGeometry(cellSize, cellSize, cellSize);
+  const material = new THREE.MeshStandardMaterial({ color });
+
+  // Count active voxels first
+  let count = 0;
+  for (let i = 0; i < data.length; i++) {
+    if (data[i] >= threshold) count++;
+  }
+
+  const mesh = new THREE.InstancedMesh(geometry, material, Math.max(count, 1));
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+  const dummy = new THREE.Object3D();
+  const halfX = (sizeX - 1) * 0.5 * cellSize;
+  const halfY = (sizeY - 1) * 0.5 * cellSize;
+  const halfZ = (sizeZ - 1) * 0.5 * cellSize;
+
+  const totalCells = sizeX * sizeY * sizeZ;
+  const updateInterval = Math.max(1, Math.floor(totalCells / 100));
+
+  let idx = 0;
+  let cellIndex = 0;
+  for (let z = 0; z < sizeZ; z++) {
+    for (let y = 0; y < sizeY; y++) {
+      for (let x = 0; x < sizeX; x++) {
+        const i = x + y * sizeX + z * sizeX * sizeY;
+        const v = data[i];
+        if (v >= threshold) {
+          dummy.position.set(
+            x * cellSize - halfX,
+            y * cellSize - halfY,
+            z * cellSize - halfZ
+          );
+          dummy.rotation.set(0, 0, 0);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(idx++, dummy.matrix);
+        }
+
+        cellIndex++;
+        if (onProgress && cellIndex % updateInterval === 0) {
+          onProgress(cellIndex / totalCells);
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+      }
+    }
+  }
+
+  if (onProgress) onProgress(1);
+
+  // Ensure at least one instance exists to avoid material/geometry issues when count == 0
+  if (idx === 0) {
+    dummy.position.set(0, -1000, 0);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(0, dummy.matrix);
+  }
+
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 // Example: fill grid with a sphere field where value decreases with distance from center
 // opts: { mode: 'linear'|'smooth'|'power'|'gaussian', exponent?: number, sigma?: number, clampOutside?: boolean }
 export function fillSphere(grid, center, radius, opts = {}) {
@@ -260,8 +335,91 @@ export function makePointCloud(THREE, grid, opts = {}) {
     const material = new THREE.PointsMaterial({
         size: cellSize * 0.5,
         vertexColors: true,
-        transparent: true,
+        transparent: true
+    });
 
+    const points = new THREE.Points(geom, material);
+    points.frustumCulled = true;
+    return points;
+}
+
+// Async version with progress callback
+export async function makePointCloudAsync(THREE, grid, opts = {}, onProgress = null) {
+    const {
+        threshold = 0,
+        cellSize = 1,
+        colormap = defaultColorMap,
+        alpha = (v) => 1
+    } = opts;
+
+    const sizeX = grid.sizeX ?? grid.size;
+    const sizeY = grid.sizeY ?? grid.size;
+    const sizeZ = grid.sizeZ ?? grid.size;
+    const { data } = grid;
+
+    // Count points passing threshold
+    let count = 0;
+    for (let i = 0; i < data.length; i++) {
+        if (data[i] >= threshold) count++;
+    }
+    if (count === 0) count = 1;
+
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 4);
+    const halfX = (sizeX - 1) * 0.5 * cellSize;
+    const halfY = (sizeY - 1) * 0.5 * cellSize;
+    const halfZ = (sizeZ - 1) * 0.5 * cellSize;
+
+    const totalCells = sizeX * sizeY * sizeZ;
+    const updateInterval = Math.max(1, Math.floor(totalCells / 100));
+
+    let write = 0;
+    let colorWrite = 0;
+    let cellIndex = 0;
+    for (let z = 0; z < sizeZ; z++) {
+        for (let y = 0; y < sizeY; y++) {
+            for (let x = 0; x < sizeX; x++) {
+                const i = x + y * sizeX + z * sizeX * sizeY;
+                const v = data[i];
+                if (v >= threshold) {
+                    positions[write++] = x * cellSize - halfX;
+                    positions[write++] = y * cellSize - halfY;
+                    positions[write++] = z * cellSize - halfZ;
+                    const [r, g, b] = colormap(v);
+                    colors[colorWrite++] = r;
+                    colors[colorWrite++] = g;
+                    colors[colorWrite++] = b;
+                    colors[colorWrite++] = alpha(v);
+                }
+
+                cellIndex++;
+                if (onProgress && cellIndex % updateInterval === 0) {
+                    onProgress(cellIndex / totalCells);
+                    await new Promise(resolve => requestAnimationFrame(resolve));
+                }
+            }
+        }
+    }
+
+    if (onProgress) onProgress(1);
+
+    // If no points, place a dummy off-screen
+    if (write === 0) {
+        positions[0] = 0;
+        positions[1] = -1000;
+        positions[2] = 0;
+        colors[0] = colors[1] = colors[2] = 0;
+        colors[3] = 0;
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geom.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+
+    const material = new THREE.PointsMaterial({
+        size: cellSize * 0.5,
+        vertexColors: true,
+        transparent: true
     });
 
     const points = new THREE.Points(geom, material);

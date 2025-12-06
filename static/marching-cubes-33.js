@@ -251,6 +251,177 @@ export function marchingCubes33(grid, isoLevel = 0.5, opts = {}) {
   return geom;
 }
 
+// Async version with progress callback
+export async function marchingCubes33Async(grid, isoLevel = 0.5, opts = {}, onProgress = null) {
+  const cellSize = opts.cellSize ?? 1;
+  const center = opts.center ?? true;
+  const sizeX = grid.sizeX ?? grid.size;
+  const sizeY = grid.sizeY ?? grid.size;
+  const sizeZ = grid.sizeZ ?? grid.size;
+  const halfX = (sizeX - 1) * 0.5 * cellSize;
+  const halfY = (sizeY - 1) * 0.5 * cellSize;
+  const halfZ = (sizeZ - 1) * 0.5 * cellSize;
+
+  const positions = [];
+  const normals = [];
+
+  const p = new Array(8);
+  const val = new Array(8);
+  const grad = new Array(8);
+  const vertList = new Array(12);
+  const normList = new Array(12);
+
+  const totalCells = (sizeX - 1) * (sizeY - 1) * (sizeZ - 1);
+  let cellCount = 0;
+  const updateInterval = Math.max(1, Math.floor(totalCells / 100));
+
+  for (let z = 0; z < sizeZ - 1; z++) {
+    for (let y = 0; y < sizeY - 1; y++) {
+      for (let x = 0; x < sizeX - 1; x++) {
+        // Corner positions, values, gradients
+        for (let i = 0; i < 8; i++) {
+          const cx = x + cornerOffset[i].x;
+          const cy = y + cornerOffset[i].y;
+          const cz = z + cornerOffset[i].z;
+          const wx = cx * cellSize - (center ? halfX : 0);
+          const wy = cy * cellSize - (center ? halfY : 0);
+          const wz = cz * cellSize - (center ? halfZ : 0);
+          p[i] = new THREE.Vector3(wx, wy, wz);
+          val[i] = grid.data[cx + cy * sizeX + cz * sizeX * sizeY];
+          grad[i] = gradientAt(grid, cx, cy, cz);
+        }
+
+        // Build edge mask via lookup
+        let cubeIndex = 0;
+        if (val[0] < isoLevel) cubeIndex |= 1;
+        if (val[1] < isoLevel) cubeIndex |= 2;
+        if (val[2] < isoLevel) cubeIndex |= 4;
+        if (val[3] < isoLevel) cubeIndex |= 8;
+        if (val[4] < isoLevel) cubeIndex |= 16;
+        if (val[5] < isoLevel) cubeIndex |= 32;
+        if (val[6] < isoLevel) cubeIndex |= 64;
+        if (val[7] < isoLevel) cubeIndex |= 128;
+
+        const mask = edgeMasks[cubeIndex];
+        if (mask !== 0) {
+          // Interpolate intersections along cube edges
+          for (let e = 0; e < 12; e++) {
+            if (mask & (1 << e)) {
+              const [a, b] = edgeVertexIndices[e];
+              const va = val[a], vb = val[b];
+              const mu = (isoLevel - va) / (vb - va);
+              vertList[e] = new THREE.Vector3(
+                p[a].x + mu * (p[b].x - p[a].x),
+                p[a].y + mu * (p[b].y - p[a].y),
+                p[a].z + mu * (p[b].z - p[a].z)
+              );
+              const nx = grad[a].x + mu * (grad[b].x - grad[a].x);
+              const ny = grad[a].y + mu * (grad[b].y - grad[a].y);
+              const nz = grad[a].z + mu * (grad[b].z - grad[a].z);
+              normList[e] = new THREE.Vector3(-nx, -ny, -nz).normalize();
+            } else {
+              vertList[e] = undefined;
+              normList[e] = undefined;
+            }
+          }
+
+          // Build adjacency by resolving each face with asymptotic decider where needed
+          const valsMinusIso = val.map(v => v - isoLevel);
+          const neighbors = Array.from({ length: 12 }, () => []);
+
+          for (const face of faces) {
+            const conns = connectFaceEdges(face, mask, valsMinusIso);
+            for (const [e0, e1] of conns) {
+              neighbors[e0].push(e1);
+              neighbors[e1].push(e0);
+            }
+          }
+
+          // Extract polygons (cycles) from adjacency graph
+          const visited = new Array(12).fill(false);
+          const ta = new THREE.Vector3();
+          const tb = new THREE.Vector3();
+          const tc = new THREE.Vector3();
+          const e1 = new THREE.Vector3();
+          const e2 = new THREE.Vector3();
+          const n = new THREE.Vector3();
+          const gsum = new THREE.Vector3();
+
+          for (let e = 0; e < 12; e++) {
+            if (!vertList[e] || visited[e] || neighbors[e].length === 0) continue;
+
+            const loopVerts = [];
+            const loopNorms = [];
+
+            let start = e;
+            let prev = -1;
+            let curr = e;
+            while (true) {
+              visited[curr] = true;
+              loopVerts.push(vertList[curr]);
+              loopNorms.push(normList[curr]);
+
+              const adj = neighbors[curr];
+              if (adj.length === 0) break;
+              const next = adj[0] === prev ? adj[1] : adj[0];
+              prev = curr;
+              curr = next;
+              if (curr === start) break;
+              if (loopVerts.length > 24) break;
+            }
+
+            if (loopVerts.length >= 3) {
+              for (let i = 1; i < loopVerts.length - 1; i++) {
+                const a = loopVerts[0];
+                const b = loopVerts[i];
+                const c = loopVerts[i + 1];
+                const na = loopNorms[0];
+                const nb = loopNorms[i];
+                const nc = loopNorms[i + 1];
+
+                ta.copy(a); tb.copy(b); tc.copy(c);
+                e1.subVectors(tb, ta);
+                e2.subVectors(tc, ta);
+                n.copy(e1).cross(e2);
+                gsum.copy(na).add(nb).add(nc);
+
+                if (n.dot(gsum) < 0) {
+                  positions.push(a.x, a.y, a.z, c.x, c.y, c.z, b.x, b.y, b.z);
+                  normals.push(na.x, na.y, na.z, nc.x, nc.y, nc.z, nb.x, nb.y, nb.z);
+                } else {
+                  positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+                  normals.push(na.x, na.y, na.z, nb.x, nb.y, nb.z, nc.x, nc.y, nc.z);
+                }
+              }
+            }
+          }
+        }
+
+        cellCount++;
+        if (onProgress && cellCount % updateInterval === 0) {
+          onProgress(cellCount / totalCells);
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+      }
+    }
+  }
+
+  if (onProgress) onProgress(1);
+
+  const geom = new THREE.BufferGeometry();
+  if (positions.length === 0) {
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(0), 3));
+    geom.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(0), 3));
+    return geom;
+  }
+
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(positions), 3));
+  geom.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(normals), 3));
+  geom.computeBoundingSphere();
+  geom.computeBoundingBox();
+  return geom;
+}
+
 export function orientMC33Triangles(THREE, triangles, grid, opts = { cellSize: 1 }) {
     const cellSize = opts.cellSize ?? 1;
 
