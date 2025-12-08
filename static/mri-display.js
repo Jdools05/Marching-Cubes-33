@@ -1,7 +1,7 @@
 import {createGrid, createGridFromMatrix, forEachCell} from './grid-display.js';
 import {createScene, startAnimationLoop, resetCameraForGrid} from './scene-setup.js';
 import {initLoadingOverlay, showLoading, hideLoading, updateProgress, nextFrame} from './loading-utils.js';
-import {buildMeshes, disposeMeshes, addMeshesToScene, applyVisibility, setupVisibilityToggles, setupThresholdControls} from './mesh-builder.js';
+import {buildMeshes, disposeMeshes, addMeshesToScene, applyVisibility, setupVisibilityToggles, setupThresholdControls, setParallelProcessing} from './mesh-builder.js';
 
 // Initialize scene
 const {scene, camera, renderer, controls} = createScene();
@@ -129,6 +129,13 @@ setupThresholdControls(async (newThreshold) => {
         await rebuildMeshes();
         hideLoading();
     }
+});
+
+// Setup parallel processing toggle
+const parallelToggle = document.getElementById('toggle-parallel');
+parallelToggle?.addEventListener('change', () => {
+    setParallelProcessing(parallelToggle.checked);
+    console.log('Parallel processing:', parallelToggle.checked ? 'enabled' : 'disabled');
 });
 
 // File selection handling

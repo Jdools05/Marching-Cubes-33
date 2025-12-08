@@ -2,7 +2,35 @@ import * as THREE from 'three';
 import {makeVoxelMeshAsync, makePointCloudAsync} from './grid-display.js';
 import {marchingCubesAsync} from './marching-cubes.js';
 import {marchingCubes33Async} from './marching-cubes-33.js';
+import {
+    marchingCubesParallel,
+    marchingCubes33Parallel,
+    makeVoxelMeshParallel,
+    terminateWorkers
+} from './marching-cubes-parallel.js';
 import {updateProgress, nextFrame} from './loading-utils.js';
+
+// Configuration for parallel processing
+let useParallelProcessing = true;
+
+/**
+ * Enable or disable parallel processing using Web Workers
+ * @param {boolean} enabled - Whether to use parallel processing
+ */
+export function setParallelProcessing(enabled) {
+    useParallelProcessing = enabled;
+    if (!enabled) {
+        terminateWorkers();
+    }
+}
+
+/**
+ * Check if parallel processing is enabled
+ * @returns {boolean}
+ */
+export function isParallelProcessingEnabled() {
+    return useParallelProcessing;
+}
 
 // Default materials for meshes (reusable)
 export const mcMaterial = new THREE.MeshStandardMaterial({
@@ -32,32 +60,50 @@ export async function buildMeshes(grid, isoLevel, options = {}) {
         pointCloudAlpha = (v) => Math.max(v, 0.05)
     } = options;
 
+    const parallel = useParallelProcessing;
+    const modeLabel = parallel ? ' (parallel)' : '';
+
     // Create new voxel mesh (5-20%)
-    updateProgress('Building voxel mesh... 0%', 5);
+    updateProgress(`Building voxel mesh${modeLabel}... 0%`, 5);
     await nextFrame();
-    const voxelMesh = await makeVoxelMeshAsync(THREE, grid, {threshold: isoLevel, cellSize: 1, color: 0x00ff00}, (p) => {
-        const progress = 5 + p * 15;
-        updateProgress(`Building voxel mesh... ${Math.round(p * 100)}%`, progress);
-    });
+    const voxelMesh = parallel
+        ? await makeVoxelMeshParallel(THREE, grid, {threshold: isoLevel, cellSize: 1, color: 0x00ff00}, (p) => {
+            const progress = 5 + p * 15;
+            updateProgress(`Building voxel mesh${modeLabel}... ${Math.round(p * 100)}%`, progress);
+        })
+        : await makeVoxelMeshAsync(THREE, grid, {threshold: isoLevel, cellSize: 1, color: 0x00ff00}, (p) => {
+            const progress = 5 + p * 15;
+            updateProgress(`Building voxel mesh... ${Math.round(p * 100)}%`, progress);
+        });
 
     // Create new marching cubes mesh (20-45%)
-    updateProgress('Building marching cubes mesh... 0%', 20);
+    updateProgress(`Building marching cubes${modeLabel}... 0%`, 20);
     await nextFrame();
-    const mcGeom = await marchingCubesAsync(grid, isoLevel, {cellSize: 1, center: true}, (p) => {
-        const progress = 20 + p * 25;
-        updateProgress(`Building marching cubes... ${Math.round(p * 100)}%`, progress);
-    });
+    const mcGeom = parallel
+        ? await marchingCubesParallel(grid, isoLevel, {cellSize: 1, center: true}, (p) => {
+            const progress = 20 + p * 25;
+            updateProgress(`Building marching cubes${modeLabel}... ${Math.round(p * 100)}%`, progress);
+        })
+        : await marchingCubesAsync(grid, isoLevel, {cellSize: 1, center: true}, (p) => {
+            const progress = 20 + p * 25;
+            updateProgress(`Building marching cubes... ${Math.round(p * 100)}%`, progress);
+        });
     const mcMesh = new THREE.Mesh(mcGeom, mcMaterial);
     mcMesh.castShadow = true;
     mcMesh.receiveShadow = true;
 
     // Create new MC33 mesh (45-70%)
-    updateProgress('Building MC33 mesh... 0%', 45);
+    updateProgress(`Building MC33${modeLabel}... 0%`, 45);
     await nextFrame();
-    const mc33Geom = await marchingCubes33Async(grid, isoLevel, {cellSize: 1, center: true}, (p) => {
-        const progress = 45 + p * 25;
-        updateProgress(`Building MC33... ${Math.round(p * 100)}%`, progress);
-    });
+    const mc33Geom = parallel
+        ? await marchingCubes33Parallel(grid, isoLevel, {cellSize: 1, center: true}, (p) => {
+            const progress = 45 + p * 25;
+            updateProgress(`Building MC33${modeLabel}... ${Math.round(p * 100)}%`, progress);
+        })
+        : await marchingCubes33Async(grid, isoLevel, {cellSize: 1, center: true}, (p) => {
+            const progress = 45 + p * 25;
+            updateProgress(`Building MC33... ${Math.round(p * 100)}%`, progress);
+        });
     const mc33Mesh = new THREE.Mesh(mc33Geom, mc33Material);
     mc33Mesh.castShadow = true;
     mc33Mesh.receiveShadow = true;

@@ -8,6 +8,9 @@ let loadingText = null;
 let progressBar = null;
 let progressPercent = null;
 
+// Track maximum progress to ensure monotonic increase
+let maxProgress = 0;
+
 /**
  * Initialize the loading overlay by caching DOM elements
  * Call this once after the DOM is ready
@@ -25,21 +28,36 @@ export function initLoadingOverlay() {
  * @param {number} progress - Progress percentage (0-100)
  */
 export function showLoading(message = 'Loading...', progress = 0) {
+    // Reset max progress when starting a new loading operation
+    maxProgress = progress;
     if (loadingText) loadingText.textContent = message;
-    if (progressBar) progressBar.style.width = `${progress}%`;
+    if (progressBar) {
+        // Temporarily disable transition to instantly reset the bar
+        progressBar.style.transition = 'none';
+        progressBar.style.width = `${progress}%`;
+        // Force reflow to apply the instant change
+        progressBar.offsetWidth;
+        // Re-enable transition for smooth progress updates
+        progressBar.style.transition = 'width 0.15s ease';
+    }
     if (progressPercent) progressPercent.textContent = `${Math.round(progress)}%`;
     if (loadingOverlay) loadingOverlay.classList.remove('hidden');
 }
 
 /**
  * Update the loading overlay message and progress
+ * Progress is monotonic - it will only increase, never decrease
  * @param {string} message - The message to display
  * @param {number} progress - Progress percentage (0-100)
  */
 export function updateProgress(message, progress) {
+    // Ensure progress only moves forward
+    if (progress > maxProgress) {
+        maxProgress = progress;
+    }
     if (loadingText) loadingText.textContent = message;
-    if (progressBar) progressBar.style.width = `${progress}%`;
-    if (progressPercent) progressPercent.textContent = `${Math.round(progress)}%`;
+    if (progressBar) progressBar.style.width = `${maxProgress}%`;
+    if (progressPercent) progressPercent.textContent = `${Math.round(maxProgress)}%`;
 }
 
 /**
@@ -47,6 +65,8 @@ export function updateProgress(message, progress) {
  */
 export function hideLoading() {
     if (loadingOverlay) loadingOverlay.classList.add('hidden');
+    // Reset max progress for next loading operation
+    maxProgress = 0;
 }
 
 /**
