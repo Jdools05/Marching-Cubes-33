@@ -22,6 +22,11 @@ def mri_display():
     # serve `index.html` from project root
     return app.send_static_file('mri-display.html')
 
+@app.route('/tests')
+def tests_page():
+    # serve tests.html for performance benchmarking
+    return app.send_static_file('tests.html')
+
 @app.route('/api/file-options')
 def file_options():
     return jsonify(mri_reader.file_options())

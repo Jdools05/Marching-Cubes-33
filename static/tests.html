@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <title>Marching Cubes Performance Tests</title>
+    <script type="importmap">
+        {
+          "imports": {
+            "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+          }
+        }
+    </script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: #00d4ff;
+            margin-bottom: 10px;
+            font-weight: 300;
+            font-size: 2.5rem;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+            font-size: 1rem;
+        }
+
+        .control-panel {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 30px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);
+            color: #fff;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 212, 255, 0.3);
+        }
+
+        .btn:disabled {
+            background: #444;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #ff6b6b 0%, #cc4444 100%);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            box-shadow: 0 8px 25px rgba(255, 107, 107, 0.3);
+        }
+
+        .status {
+            font-size: 1rem;
+            color: #00d4ff;
+            min-height: 24px;
+        }
+
+        .progress-container {
+            width: 100%;
+            max-width: 500px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            overflow: hidden;
+            height: 10px;
+            display: none;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        .results-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .result-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .result-card h2 {
+            margin-top: 0;
+            color: #00d4ff;
+            font-weight: 400;
+            font-size: 1.3rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .result-card h2 .icon {
+            font-size: 1.5rem;
+        }
+
+        .results-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+
+        .results-table th,
+        .results-table td {
+            padding: 10px 8px;
+            text-align: right;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .results-table th {
+            color: #00d4ff;
+            font-weight: 500;
+            text-align: right;
+        }
+
+        .results-table th:first-child,
+        .results-table td:first-child {
+            text-align: left;
+        }
+
+        .results-table tr:hover {
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .time-fast {
+            color: #00ff88;
+        }
+
+        .time-medium {
+            color: #ffcc00;
+        }
+
+        .time-slow {
+            color: #ff6b6b;
+        }
+
+        .speedup {
+            font-weight: 600;
+        }
+
+        .speedup.positive {
+            color: #00ff88;
+        }
+
+        .speedup.negative {
+            color: #ff6b6b;
+        }
+
+        .chart-container {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 30px;
+        }
+
+        .chart-container h2 {
+            margin-top: 0;
+            color: #00d4ff;
+            font-weight: 400;
+            font-size: 1.3rem;
+            margin-bottom: 20px;
+        }
+
+        .chart-container canvas {
+            width: 100%;
+            max-height: 300px;
+        }
+
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 4px;
+            border-radius: 2px;
+        }
+
+        .legend-color.sequential {
+            background: #ff6b6b;
+        }
+
+        .legend-color.parallel {
+            background: #00ff88;
+        }
+
+        .info-box {
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .info-box strong {
+            color: #00d4ff;
+        }
+
+        .checklist {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+
+        .checklist h3 {
+            margin-top: 0;
+            color: #00d4ff;
+            font-weight: 400;
+            font-size: 1rem;
+        }
+
+        .checklist ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .checklist li {
+            padding: 5px 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .checklist .check {
+            color: #00ff88;
+        }
+
+        .checklist .pending {
+            color: #888;
+        }
+
+        @media (max-width: 600px) {
+            .results-container {
+                grid-template-columns: 1fr;
+            }
+
+            h1 {
+                font-size: 1.8rem;
+            }
+        }
+
+        .section-title {
+            color: #00d4ff;
+            font-weight: 400;
+            font-size: 1.5rem;
+            margin-top: 40px;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid rgba(0, 212, 255, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Marching Cubes Performance Benchmark</h1>
+        <p class="subtitle">Comparing Sequential vs Parallel Processing with Perlin Noise Data</p>
+
+        <div class="info-box">
+            <strong>Test Configuration:</strong> Grid sizes from 2×2×2 to ~201×201×201 (up to ~8 million voxels/cubes),
+            using 3D Perlin noise with ISO level 0.5. Each test measures processing time only.
+            Parallel tests use Web Workers for multi-threaded processing. Tests Voxel Counting, MC, and MC33 algorithms.
+        </div>
+
+        <div class="control-panel">
+            <button id="startBtn" class="btn">Start Benchmark</button>
+            <button id="stopBtn" class="btn btn-secondary" style="display: none;">⏹ Stop Tests</button>
+            <div class="status" id="status">Ready to begin benchmarking</div>
+            <div class="progress-container" id="progressContainer">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+        </div>
+
+        <!-- Voxel Counting Section -->
+        <h2 class="section-title">Voxel Counting</h2>
+
+        <div class="chart-container" id="voxelChartSection" style="display: none;">
+            <h2>Voxel Counting Performance Chart (Time vs Grid Size)</h2>
+            <canvas id="voxelPerformanceChart"></canvas>
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-color sequential"></div>
+                    <span>Sequential</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color parallel"></div>
+                    <span>Parallel (Web Workers)</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="results-container" id="voxelResultsContainer" style="display: none;">
+            <div class="result-card">
+                <h2>Voxel Sequential Results</h2>
+                <table class="results-table" id="voxelSequentialTable">
+                    <thead>
+                        <tr>
+                            <th>Grid Size</th>
+                            <th>Voxels</th>
+                            <th>Time (ms)</th>
+                            <th>Voxels/sec</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div class="result-card">
+                <h2>Voxel Parallel Results</h2>
+                <table class="results-table" id="voxelParallelTable">
+                    <thead>
+                        <tr>
+                            <th>Grid Size</th>
+                            <th>Voxels</th>
+                            <th>Time (ms)</th>
+                            <th>Speedup</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Marching Cubes (MC) Section -->
+        <h2 class="section-title">Marching Cubes (MC)</h2>
+
+        <div class="chart-container" id="mcChartSection" style="display: none;">
+            <h2>MC Performance Chart (Time vs Grid Size)</h2>
+            <canvas id="mcPerformanceChart"></canvas>
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-color sequential"></div>
+                    <span>Sequential</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color parallel"></div>
+                    <span>Parallel (Web Workers)</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="results-container" id="mcResultsContainer" style="display: none;">
+            <div class="result-card">
+                <h2>MC Sequential Results</h2>
+                <table class="results-table" id="mcSequentialTable">
+                    <thead>
+                        <tr>
+                            <th>Grid Size</th>
+                            <th>Cubes</th>
+                            <th>Time (ms)</th>
+                            <th>Cubes/sec</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div class="result-card">
+                <h2>MC Parallel Results</h2>
+                <table class="results-table" id="mcParallelTable">
+                    <thead>
+                        <tr>
+                            <th>Grid Size</th>
+                            <th>Cubes</th>
+                            <th>Time (ms)</th>
+                            <th>Speedup</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Marching Cubes 33 (MC33) Section -->
+        <h2 class="section-title">Marching Cubes 33 (MC33)</h2>
+
+        <div class="chart-container" id="mc33ChartSection" style="display: none;">
+            <h2>MC33 Performance Chart (Time vs Grid Size)</h2>
+            <canvas id="mc33PerformanceChart"></canvas>
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-color sequential"></div>
+                    <span>Sequential</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color parallel"></div>
+                    <span>Parallel (Web Workers)</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="results-container" id="mc33ResultsContainer" style="display: none;">
+            <div class="result-card">
+                <h2>MC33 Sequential Results</h2>
+                <table class="results-table" id="mc33SequentialTable">
+                    <thead>
+                        <tr>
+                            <th>Grid Size</th>
+                            <th>Cubes</th>
+                            <th>Time (ms)</th>
+                            <th>Cubes/sec</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div class="result-card">
+                <h2>MC33 Parallel Results</h2>
+                <table class="results-table" id="mc33ParallelTable">
+                    <thead>
+                        <tr>
+                            <th>Grid Size</th>
+                            <th>Cubes</th>
+                            <th>Time (ms)</th>
+                            <th>Speedup</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script type="module" src="tests.js"></script>
+</body>
+</html>
+
