@@ -27,6 +27,11 @@ def tests_page():
     # serve tests.html for performance benchmarking
     return app.send_static_file('tests.html')
 
+@app.route('/tests-mc33')
+def tests_mc33_page():
+    # serve MC33 correctness tests
+    return app.send_static_file('tests-mc33-correctness.html')
+
 @app.route('/api/file-options')
 def file_options():
     return jsonify(mri_reader.file_options())

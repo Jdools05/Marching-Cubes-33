@@ -315,10 +315,57 @@
             padding-bottom: 10px;
             border-bottom: 2px solid rgba(0, 212, 255, 0.3);
         }
+
+        .nav-header {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 12px 20px;
+            margin: -20px -20px 20px -20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .nav-header .nav-brand {
+            color: #00d4ff;
+            font-weight: 500;
+            text-decoration: none;
+            font-size: 1.1rem;
+        }
+
+        .nav-header .nav-links {
+            display: flex;
+            gap: 20px;
+        }
+
+        .nav-header .nav-links a {
+            color: #888;
+            text-decoration: none;
+            font-size: 0.9rem;
+            transition: color 0.2s ease;
+        }
+
+        .nav-header .nav-links a:hover {
+            color: #00d4ff;
+        }
+
+        .nav-header .nav-links a.active {
+            color: #00d4ff;
+        }
     </style>
 </head>
 <body>
     <div class="container">
+        <nav class="nav-header">
+            <a href="/" class="nav-brand">MC33 Demo</a>
+            <div class="nav-links">
+                <a href="/">Main</a>
+                <a href="/mri">MRI Display</a>
+                <a href="/tests" class="active">Performance Tests</a>
+                <a href="/tests-mc33">MC33 Correctness</a>
+            </div>
+        </nav>
+
         <h1>Marching Cubes Performance Benchmark</h1>
         <p class="subtitle">Comparing Sequential vs Parallel Processing with Perlin Noise Data</p>
 
