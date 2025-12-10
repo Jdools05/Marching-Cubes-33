@@ -406,7 +406,7 @@ function addVoxelParallelResult(result, sequentialTime) {
     tbody.appendChild(row);
 }
 
-function createChartConfig() {
+function createChartConfig(title = '') {
     return {
         type: 'line',
         data: {
@@ -438,7 +438,7 @@ function createChartConfig() {
         options: {
             responsive: true,
             maintainAspectRatio: true,
-            aspectRatio: 3,
+            aspectRatio: 2,
             scales: {
                 x: {
                     type: 'logarithmic',
@@ -473,6 +473,19 @@ function createChartConfig() {
                 }
             },
             plugins: {
+                title: {
+                    display: true,
+                    text: title,
+                    color: '#00d4ff',
+                    font: {
+                        size: 16,
+                        weight: 'normal'
+                    },
+                    padding: {
+                        top: 10,
+                        bottom: 20
+                    }
+                },
                 legend: {
                     display: false
                 },
@@ -493,13 +506,13 @@ function createChartConfig() {
 
 function initCharts() {
     const voxelCtx = document.getElementById('voxelPerformanceChart').getContext('2d');
-    voxelChart = new Chart(voxelCtx, createChartConfig());
+    voxelChart = new Chart(voxelCtx, createChartConfig('Voxel Counting Performance'));
 
     const mcCtx = document.getElementById('mcPerformanceChart').getContext('2d');
-    mcChart = new Chart(mcCtx, createChartConfig());
+    mcChart = new Chart(mcCtx, createChartConfig('Marching Cubes Performance'));
 
     const mc33Ctx = document.getElementById('mc33PerformanceChart').getContext('2d');
-    mc33Chart = new Chart(mc33Ctx, createChartConfig());
+    mc33Chart = new Chart(mc33Ctx, createChartConfig('Marching Cubes 33 Performance'));
 }
 
 function updateChart(cubes, sequentialTime, parallelTime, algorithm = 'mc') {

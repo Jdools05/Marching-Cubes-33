@@ -269,7 +269,6 @@
         .nav-header {
             background: rgba(0, 0, 0, 0.3);
             padding: 12px 20px;
-            margin: -20px -20px 20px -20px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.1);
             display: flex;
             justify-content: space-between;
@@ -305,50 +304,49 @@
     </style>
 </head>
 <body>
-    <div class="container">
-        <nav class="nav-header">
-            <a href="/" class="nav-brand">MC33 Demo</a>
-            <div class="nav-links">
-                <a href="/">Main</a>
-                <a href="/mri">MRI Display</a>
-                <a href="/tests">Performance Tests</a>
-                <a href="/tests-mc33" class="active">MC33 Correctness</a>
-            </div>
-        </nav>
+<nav class="nav-header">
+    <a href="/" class="nav-brand">MC33 Demo</a>
+    <div class="nav-links">
+        <a href="/">Main</a>
+        <a href="/mri">MRI Display</a>
+        <a href="/tests">Performance Tests</a>
+        <a href="/tests-mc33" class="active">MC33 Correctness</a>
+    </div>
+</nav>
+<div class="container">
+    <h1>MC33 Correctness Tests</h1>
+    <p class="subtitle">Testing all 33 base cases of Marching Cubes 33 algorithm</p>
 
-        <h1>MC33 Correctness Tests</h1>
-        <p class="subtitle">Testing all 33 base cases of Marching Cubes 33 algorithm</p>
-
-        <div class="control-panel">
-            <button id="runTests" class="btn">Run All Tests</button>
-            <div id="progressContainer" class="progress-container">
-                <div id="progressBar" class="progress-bar"></div>
-            </div>
-            <div id="status" class="status"></div>
+    <div class="control-panel">
+        <button id="runTests" class="btn">Run All Tests</button>
+        <div id="progressContainer" class="progress-container">
+            <div id="progressBar" class="progress-bar"></div>
         </div>
+        <div id="status" class="status"></div>
+    </div>
 
-        <div class="summary-container">
-            <div id="passedBox" class="summary-box">
-                <div class="summary-number" id="passedCount">0</div>
-                <div class="summary-label">Tests Passed</div>
-            </div>
-            <div id="failedBox" class="summary-box">
-                <div class="summary-number" id="failedCount">0</div>
-                <div class="summary-label">Tests Failed</div>
-            </div>
-            <div class="summary-box total">
-                <div class="summary-number" id="totalCount">0</div>
-                <div class="summary-label">Total Tests</div>
-            </div>
+    <div class="summary-container">
+        <div id="passedBox" class="summary-box">
+            <div class="summary-number" id="passedCount">0</div>
+            <div class="summary-label">Tests Passed</div>
         </div>
-
-        <div id="testResults" class="test-results">
-            <h2>Test Results</h2>
-            <div id="testCaseList"></div>
+        <div id="failedBox" class="summary-box">
+            <div class="summary-number" id="failedCount">0</div>
+            <div class="summary-label">Tests Failed</div>
+        </div>
+        <div class="summary-box total">
+            <div class="summary-number" id="totalCount">0</div>
+            <div class="summary-label">Total Tests</div>
         </div>
     </div>
 
-    <script type="module" src="tests-mc33-correctness.js"></script>
+    <div id="testResults" class="test-results">
+        <h2>Test Results</h2>
+        <div id="testCaseList"></div>
+    </div>
+</div>
+
+<script type="module" src="tests-mc33-correctness.js"></script>
 </body>
 </html>
 

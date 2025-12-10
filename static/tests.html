@@ -215,7 +215,6 @@
 
         .chart-container canvas {
             width: 100%;
-            max-height: 300px;
         }
 
         .legend {
@@ -319,7 +318,6 @@
         .nav-header {
             background: rgba(0, 0, 0, 0.3);
             padding: 12px 20px;
-            margin: -20px -20px 20px -20px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.1);
             display: flex;
             justify-content: space-between;
@@ -355,188 +353,187 @@
     </style>
 </head>
 <body>
-    <div class="container">
-        <nav class="nav-header">
-            <a href="/" class="nav-brand">MC33 Demo</a>
-            <div class="nav-links">
-                <a href="/">Main</a>
-                <a href="/mri">MRI Display</a>
-                <a href="/tests" class="active">Performance Tests</a>
-                <a href="/tests-mc33">MC33 Correctness</a>
-            </div>
-        </nav>
+<nav class="nav-header">
+    <a href="/" class="nav-brand">MC33 Demo</a>
+    <div class="nav-links">
+        <a href="/">Main</a>
+        <a href="/mri">MRI Display</a>
+        <a href="/tests" class="active">Performance Tests</a>
+        <a href="/tests-mc33">MC33 Correctness</a>
+    </div>
+</nav>
+<div class="container">
+    <h1>Marching Cubes Performance Benchmark</h1>
+    <p class="subtitle">Comparing Sequential vs Parallel Processing with Perlin Noise Data</p>
 
-        <h1>Marching Cubes Performance Benchmark</h1>
-        <p class="subtitle">Comparing Sequential vs Parallel Processing with Perlin Noise Data</p>
+    <div class="info-box">
+        <strong>Test Configuration:</strong> Grid sizes from 2×2×2 to ~201×201×201 (up to ~8 million voxels/cubes),
+        using 3D Perlin noise with ISO level 0.5. Each test measures processing time only.
+        Parallel tests use Web Workers for multi-threaded processing. Tests Voxel Counting, MC, and MC33 algorithms.
+    </div>
 
-        <div class="info-box">
-            <strong>Test Configuration:</strong> Grid sizes from 2×2×2 to ~201×201×201 (up to ~8 million voxels/cubes),
-            using 3D Perlin noise with ISO level 0.5. Each test measures processing time only.
-            Parallel tests use Web Workers for multi-threaded processing. Tests Voxel Counting, MC, and MC33 algorithms.
+    <div class="control-panel">
+        <button id="startBtn" class="btn">Start Benchmark</button>
+        <button id="stopBtn" class="btn btn-secondary" style="display: none;">⏹ Stop Tests</button>
+        <div class="status" id="status">Ready to begin benchmarking</div>
+        <div class="progress-container" id="progressContainer">
+            <div class="progress-bar" id="progressBar"></div>
         </div>
+    </div>
 
-        <div class="control-panel">
-            <button id="startBtn" class="btn">Start Benchmark</button>
-            <button id="stopBtn" class="btn btn-secondary" style="display: none;">⏹ Stop Tests</button>
-            <div class="status" id="status">Ready to begin benchmarking</div>
-            <div class="progress-container" id="progressContainer">
-                <div class="progress-bar" id="progressBar"></div>
+    <!-- Voxel Counting Section -->
+    <h2 class="section-title">Voxel Counting</h2>
+
+    <div class="chart-container" id="voxelChartSection" style="display: none;">
+        <h2>Voxel Counting Performance Chart (Time vs Grid Size)</h2>
+        <canvas id="voxelPerformanceChart"></canvas>
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color sequential"></div>
+                <span>Sequential</span>
             </div>
-        </div>
-
-        <!-- Voxel Counting Section -->
-        <h2 class="section-title">Voxel Counting</h2>
-
-        <div class="chart-container" id="voxelChartSection" style="display: none;">
-            <h2>Voxel Counting Performance Chart (Time vs Grid Size)</h2>
-            <canvas id="voxelPerformanceChart"></canvas>
-            <div class="legend">
-                <div class="legend-item">
-                    <div class="legend-color sequential"></div>
-                    <span>Sequential</span>
-                </div>
-                <div class="legend-item">
-                    <div class="legend-color parallel"></div>
-                    <span>Parallel (Web Workers)</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="results-container" id="voxelResultsContainer" style="display: none;">
-            <div class="result-card">
-                <h2>Voxel Sequential Results</h2>
-                <table class="results-table" id="voxelSequentialTable">
-                    <thead>
-                        <tr>
-                            <th>Grid Size</th>
-                            <th>Voxels</th>
-                            <th>Time (ms)</th>
-                            <th>Voxels/sec</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-
-            <div class="result-card">
-                <h2>Voxel Parallel Results</h2>
-                <table class="results-table" id="voxelParallelTable">
-                    <thead>
-                        <tr>
-                            <th>Grid Size</th>
-                            <th>Voxels</th>
-                            <th>Time (ms)</th>
-                            <th>Speedup</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- Marching Cubes (MC) Section -->
-        <h2 class="section-title">Marching Cubes (MC)</h2>
-
-        <div class="chart-container" id="mcChartSection" style="display: none;">
-            <h2>MC Performance Chart (Time vs Grid Size)</h2>
-            <canvas id="mcPerformanceChart"></canvas>
-            <div class="legend">
-                <div class="legend-item">
-                    <div class="legend-color sequential"></div>
-                    <span>Sequential</span>
-                </div>
-                <div class="legend-item">
-                    <div class="legend-color parallel"></div>
-                    <span>Parallel (Web Workers)</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="results-container" id="mcResultsContainer" style="display: none;">
-            <div class="result-card">
-                <h2>MC Sequential Results</h2>
-                <table class="results-table" id="mcSequentialTable">
-                    <thead>
-                        <tr>
-                            <th>Grid Size</th>
-                            <th>Cubes</th>
-                            <th>Time (ms)</th>
-                            <th>Cubes/sec</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-
-            <div class="result-card">
-                <h2>MC Parallel Results</h2>
-                <table class="results-table" id="mcParallelTable">
-                    <thead>
-                        <tr>
-                            <th>Grid Size</th>
-                            <th>Cubes</th>
-                            <th>Time (ms)</th>
-                            <th>Speedup</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- Marching Cubes 33 (MC33) Section -->
-        <h2 class="section-title">Marching Cubes 33 (MC33)</h2>
-
-        <div class="chart-container" id="mc33ChartSection" style="display: none;">
-            <h2>MC33 Performance Chart (Time vs Grid Size)</h2>
-            <canvas id="mc33PerformanceChart"></canvas>
-            <div class="legend">
-                <div class="legend-item">
-                    <div class="legend-color sequential"></div>
-                    <span>Sequential</span>
-                </div>
-                <div class="legend-item">
-                    <div class="legend-color parallel"></div>
-                    <span>Parallel (Web Workers)</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="results-container" id="mc33ResultsContainer" style="display: none;">
-            <div class="result-card">
-                <h2>MC33 Sequential Results</h2>
-                <table class="results-table" id="mc33SequentialTable">
-                    <thead>
-                        <tr>
-                            <th>Grid Size</th>
-                            <th>Cubes</th>
-                            <th>Time (ms)</th>
-                            <th>Cubes/sec</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-
-            <div class="result-card">
-                <h2>MC33 Parallel Results</h2>
-                <table class="results-table" id="mc33ParallelTable">
-                    <thead>
-                        <tr>
-                            <th>Grid Size</th>
-                            <th>Cubes</th>
-                            <th>Time (ms)</th>
-                            <th>Speedup</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="legend-item">
+                <div class="legend-color parallel"></div>
+                <span>Parallel (Web Workers)</span>
             </div>
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script type="module" src="tests.js"></script>
+    <div class="results-container" id="voxelResultsContainer" style="display: none;">
+        <div class="result-card">
+            <h2>Voxel Sequential Results</h2>
+            <table class="results-table" id="voxelSequentialTable">
+                <thead>
+                <tr>
+                    <th>Grid Size</th>
+                    <th>Voxels</th>
+                    <th>Time (ms)</th>
+                    <th>Voxels/sec</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <div class="result-card">
+            <h2>Voxel Parallel Results</h2>
+            <table class="results-table" id="voxelParallelTable">
+                <thead>
+                <tr>
+                    <th>Grid Size</th>
+                    <th>Voxels</th>
+                    <th>Time (ms)</th>
+                    <th>Speedup</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Marching Cubes (MC) Section -->
+    <h2 class="section-title">Marching Cubes (MC)</h2>
+
+    <div class="chart-container" id="mcChartSection" style="display: none;">
+        <h2>MC Performance Chart (Time vs Grid Size)</h2>
+        <canvas id="mcPerformanceChart"></canvas>
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color sequential"></div>
+                <span>Sequential</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color parallel"></div>
+                <span>Parallel (Web Workers)</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="results-container" id="mcResultsContainer" style="display: none;">
+        <div class="result-card">
+            <h2>MC Sequential Results</h2>
+            <table class="results-table" id="mcSequentialTable">
+                <thead>
+                <tr>
+                    <th>Grid Size</th>
+                    <th>Cubes</th>
+                    <th>Time (ms)</th>
+                    <th>Cubes/sec</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <div class="result-card">
+            <h2>MC Parallel Results</h2>
+            <table class="results-table" id="mcParallelTable">
+                <thead>
+                <tr>
+                    <th>Grid Size</th>
+                    <th>Cubes</th>
+                    <th>Time (ms)</th>
+                    <th>Speedup</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Marching Cubes 33 (MC33) Section -->
+    <h2 class="section-title">Marching Cubes 33 (MC33)</h2>
+
+    <div class="chart-container" id="mc33ChartSection" style="display: none;">
+        <h2>MC33 Performance Chart (Time vs Grid Size)</h2>
+        <canvas id="mc33PerformanceChart"></canvas>
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color sequential"></div>
+                <span>Sequential</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color parallel"></div>
+                <span>Parallel (Web Workers)</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="results-container" id="mc33ResultsContainer" style="display: none;">
+        <div class="result-card">
+            <h2>MC33 Sequential Results</h2>
+            <table class="results-table" id="mc33SequentialTable">
+                <thead>
+                <tr>
+                    <th>Grid Size</th>
+                    <th>Cubes</th>
+                    <th>Time (ms)</th>
+                    <th>Cubes/sec</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <div class="result-card">
+            <h2>MC33 Parallel Results</h2>
+            <table class="results-table" id="mc33ParallelTable">
+                <thead>
+                <tr>
+                    <th>Grid Size</th>
+                    <th>Cubes</th>
+                    <th>Time (ms)</th>
+                    <th>Speedup</th>
+                </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script type="module" src="tests.js"></script>
 </body>
 </html>
 

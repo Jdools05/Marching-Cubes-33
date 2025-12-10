@@ -1,6 +1,4 @@
-// Minimal voxel grid utilities and a simple Three.js renderer for visualization
-// The grid stores scalar values (density) per cell; you can threshold them later for marching cubes.
-
+// Create a cubic grid of given size and initial value
 export function createGrid(size = 8, initialValue = 0) {
   const total = size * size * size;
   const data = new Float32Array(total);
