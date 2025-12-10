@@ -1,20 +1,13 @@
-/**
- * Loading overlay utilities for showing progress during long operations
- */
-
-// Cache DOM elements
+// DOM elements for the loading overlay
 let loadingOverlay = null;
 let loadingText = null;
 let progressBar = null;
 let progressPercent = null;
 
-// Track maximum progress to ensure monotonic increase
+// Track maximum progress
 let maxProgress = 0;
 
-/**
- * Initialize the loading overlay by caching DOM elements
- * Call this once after the DOM is ready
- */
+// Initialize references to loading overlay elements
 export function initLoadingOverlay() {
     loadingOverlay = document.getElementById('loading-overlay');
     loadingText = document.getElementById('loading-text');
@@ -22,13 +15,9 @@ export function initLoadingOverlay() {
     progressPercent = document.getElementById('progress-percent');
 }
 
-/**
- * Show the loading overlay with a message and progress
- * @param {string} message - The message to display
- * @param {number} progress - Progress percentage (0-100)
- */
+// Shows the loading overlay with initial message and progress
 export function showLoading(message = 'Loading...', progress = 0) {
-    // Reset max progress when starting a new loading operation
+    // Reset max progress
     maxProgress = progress;
     if (loadingText) loadingText.textContent = message;
     if (progressBar) {
@@ -44,12 +33,7 @@ export function showLoading(message = 'Loading...', progress = 0) {
     if (loadingOverlay) loadingOverlay.classList.remove('hidden');
 }
 
-/**
- * Update the loading overlay message and progress
- * Progress is monotonic - it will only increase, never decrease
- * @param {string} message - The message to display
- * @param {number} progress - Progress percentage (0-100)
- */
+// Update the loading overlay with new message and progress
 export function updateProgress(message, progress) {
     // Ensure progress only moves forward
     if (progress > maxProgress) {
@@ -60,19 +44,14 @@ export function updateProgress(message, progress) {
     if (progressPercent) progressPercent.textContent = `${Math.round(maxProgress)}%`;
 }
 
-/**
- * Hide the loading overlay
- */
+// Hides the loading overlay
 export function hideLoading() {
     if (loadingOverlay) loadingOverlay.classList.add('hidden');
     // Reset max progress for next loading operation
     maxProgress = 0;
 }
 
-/**
- * Helper to yield to browser for UI updates (allows animations to play)
- * @returns {Promise} - Resolves on next animation frame
- */
+// Helper function to wait for the next animation frame
 export function nextFrame() {
     return new Promise(resolve => requestAnimationFrame(resolve));
 }

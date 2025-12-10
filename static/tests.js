@@ -1,19 +1,12 @@
-/**
- * Performance Benchmark Tests for Marching Cubes
- * Tests sequential vs parallel processing with Perlin noise data
- */
+import {marchingCubesChunk, marchingCubes33Chunk, countVoxelsChunk} from './marching-cubes-core.js';
+import {
+    marchingCubesParallel,
+    marchingCubes33Parallel,
+    countVoxelsParallel,
+    terminateWorkers
+} from './marching-cubes-parallel.js';
 
-import { marchingCubesChunk, marchingCubes33Chunk, countVoxelsChunk } from './marching-cubes-core.js';
-import { marchingCubesParallel, marchingCubes33Parallel, countVoxelsParallel, terminateWorkers } from './marching-cubes-parallel.js';
-
-// ============================================================================
-// Perlin Noise Implementation
-// ============================================================================
-
-/**
- * Classic Perlin noise implementation
- * Based on Ken Perlin's improved noise function
- */
+// Perlin Noise Implementation for Grid Generation
 class PerlinNoise {
     constructor(seed = 0) {
         this.permutation = this.generatePermutation(seed);
@@ -24,6 +17,7 @@ class PerlinNoise {
         }
     }
 
+    // Generate a permutation array based on the seed
     generatePermutation(seed) {
         const perm = new Uint8Array(256);
         for (let i = 0; i < 256; i++) perm[i] = i;
@@ -37,13 +31,15 @@ class PerlinNoise {
         return perm;
     }
 
+    // Simple seeded random number generator
     seededRandom(seed) {
-        return function() {
+        return function () {
             seed = (seed * 1103515245 + 12345) & 0x7fffffff;
             return seed / 0x7fffffff;
         };
     }
 
+    // Perlin noise functions
     fade(t) {
         return t * t * t * (t * (t * 6 - 15) + 10);
     }
@@ -102,26 +98,17 @@ class PerlinNoise {
      */
     noise01(x, y, z, frequency = 1) {
         const n = this.noise(x * frequency, y * frequency, z * frequency);
-        // Perlin noise typically returns values in [-1, 1], normalize to [0, 1]
+        // [-1, 1] -> [0, 1]
         return (n + 1) * 0.5;
     }
 }
 
-// ============================================================================
-// Grid Generation with Perlin Noise
-// ============================================================================
-
-/**
- * Generate a 3D grid filled with Perlin noise values
- * @param {number} size - Grid size (size x size x size)
- * @param {number} frequency - Noise frequency (higher = more detailed)
- * @param {number} seed - Random seed for reproducibility
- * @returns {Object} - Grid object with data, sizeX, sizeY, sizeZ
- */
+// Generate a 3D grid filled with Perlin noise
 function generatePerlinGrid(size, frequency = 0.1, seed = 42) {
     const perlin = new PerlinNoise(seed);
     const data = new Float32Array(size * size * size);
 
+    // Fill the grid with Perlin noise values
     let idx = 0;
     for (let z = 0; z < size; z++) {
         for (let y = 0; y < size; y++) {
@@ -139,19 +126,9 @@ function generatePerlinGrid(size, frequency = 0.1, seed = 42) {
     };
 }
 
-// ============================================================================
-// Benchmark Functions
-// ============================================================================
-
-/**
- * Run sequential marching cubes and measure time
- * @param {Object} grid - Grid data
- * @param {number} isoLevel - ISO level for surface extraction
- * @param {string} algorithm - 'mc' or 'mc33'
- * @returns {Object} - { time, triangleCount }
- */
+// Run sequential test for marching cubes and measure time
 function benchmarkSequential(grid, isoLevel = 0.5, algorithm = 'mc') {
-    const { data, sizeX, sizeY, sizeZ } = grid;
+    const {data, sizeX, sizeY, sizeZ} = grid;
 
     const params = {
         data,
@@ -165,8 +142,10 @@ function benchmarkSequential(grid, isoLevel = 0.5, algorithm = 'mc') {
         zEnd: sizeZ - 1
     };
 
+    // Select appropriate chunk function
     const chunkFn = algorithm === 'mc33' ? marchingCubes33Chunk : marchingCubesChunk;
 
+    // Measure execution time
     const startTime = performance.now();
     const result = chunkFn(params);
     const endTime = performance.now();
@@ -177,18 +156,13 @@ function benchmarkSequential(grid, isoLevel = 0.5, algorithm = 'mc') {
     };
 }
 
-/**
- * Run parallel marching cubes and measure time
- * @param {Object} grid - Grid data
- * @param {number} isoLevel - ISO level for surface extraction
- * @param {string} algorithm - 'mc' or 'mc33'
- * @returns {Promise<Object>} - { time, triangleCount }
- */
+// Run parallel test for marching cubes and measure time
 async function benchmarkParallel(grid, isoLevel = 0.5, algorithm = 'mc') {
     const parallelFn = algorithm === 'mc33' ? marchingCubes33Parallel : marchingCubesParallel;
 
+    // Measure execution time
     const startTime = performance.now();
-    const geometry = await parallelFn(grid, isoLevel, { cellSize: 1, center: true });
+    const geometry = await parallelFn(grid, isoLevel, {cellSize: 1, center: true});
     const endTime = performance.now();
 
     const posAttr = geometry.getAttribute('position');
@@ -203,14 +177,9 @@ async function benchmarkParallel(grid, isoLevel = 0.5, algorithm = 'mc') {
     };
 }
 
-/**
- * Run sequential voxel counting and measure time
- * @param {Object} grid - Grid data
- * @param {number} threshold - Threshold for counting active voxels
- * @returns {Object} - { time, voxelCount }
- */
+// Runs the voxel counting sequentially and measures time
 function benchmarkVoxelSequential(grid, threshold = 0.5) {
-    const { data, sizeX, sizeY, sizeZ } = grid;
+    const {data, sizeX, sizeY, sizeZ} = grid;
 
     const params = {
         data,
@@ -222,6 +191,7 @@ function benchmarkVoxelSequential(grid, threshold = 0.5) {
         zEnd: sizeZ
     };
 
+    // Measure execution time
     const startTime = performance.now();
     const result = countVoxelsChunk(params);
     const endTime = performance.now();
@@ -232,12 +202,7 @@ function benchmarkVoxelSequential(grid, threshold = 0.5) {
     };
 }
 
-/**
- * Run parallel voxel counting and measure time
- * @param {Object} grid - Grid data
- * @param {number} threshold - Threshold for counting active voxels
- * @returns {Promise<Object>} - { time, voxelCount }
- */
+// Runs the voxel counting in parallel and measures time
 async function benchmarkVoxelParallel(grid, threshold = 0.5) {
     const startTime = performance.now();
     const activeVoxels = await countVoxelsParallel(grid, threshold);
@@ -249,25 +214,10 @@ async function benchmarkVoxelParallel(grid, threshold = 0.5) {
     };
 }
 
-// ============================================================================
-// Test Size Configurations
-// ============================================================================
-
-/**
- * Generate test sizes from n=1 up to approximately 100 million cubes
- * Using powers of 2 for grid dimensions
- * Cubes = (size-1)^3, so we need sizes that give us increasing cube counts
- */
+// Generate test sizes for benchmarking
 function generateTestSizes() {
     const sizes = [];
 
-    // We want cube counts that are powers of 2-ish
-    // n cubes means grid size ≈ n^(1/3) + 1
-    // Start from small and go up to ~100 million cubes
-    // Grid size 465 gives ~100 million cubes ((465-1)^3 ≈ 100M)
-
-    // Powers of 2 for the number of cubes processed
-    // Reduced max to avoid memory issues (capped at ~8M cubes, grid size ~201)
     const cubeCounts = [
         1,          // 2^0
         8,          // 2^3
@@ -275,15 +225,15 @@ function generateTestSizes() {
         512,        // 2^9
         4096,       // 2^12
         32768,      // 2^15
-        262144,     // 2^18 (~262K)
-        2097152,    // 2^21 (~2M)
-        8000000     // ~8M (grid size ~201)
+        262144,     // 2^18
+        2097152,    // 2^21
+        8000000     // 8M
     ];
 
     for (const cubeCount of cubeCounts) {
         // Grid size needed: (size-1)^3 = cubeCount
         // size = cubeCount^(1/3) + 1
-        const size = Math.ceil(Math.pow(cubeCount, 1/3)) + 1;
+        const size = Math.ceil(Math.pow(cubeCount, 1 / 3)) + 1;
         const actualCubes = Math.pow(size - 1, 3);
 
         sizes.push({
@@ -296,10 +246,7 @@ function generateTestSizes() {
     return sizes;
 }
 
-// ============================================================================
-// UI Management
-// ============================================================================
-
+// UI placeholders
 let voxelChart = null;
 let mcChart = null;
 let mc33Chart = null;
@@ -312,6 +259,7 @@ const mcParallelResults = [];
 const mc33SequentialResults = [];
 const mc33ParallelResults = [];
 
+// Helper to format numbers
 function formatNumber(num) {
     if (num >= 1e9) return (num / 1e9).toFixed(2) + 'B';
     if (num >= 1e6) return (num / 1e6).toFixed(2) + 'M';
@@ -319,22 +267,26 @@ function formatNumber(num) {
     return num.toFixed(0);
 }
 
+// Helper to format time
 function formatTime(ms) {
     if (ms >= 60000) return (ms / 60000).toFixed(2) + ' min';
     if (ms >= 1000) return (ms / 1000).toFixed(2) + ' s';
     return ms.toFixed(2) + ' ms';
 }
 
+// Get CSS class based on time
 function getTimeClass(ms) {
     if (ms < 100) return 'time-fast';
     if (ms < 1000) return 'time-medium';
     return 'time-slow';
 }
 
+// Update status message
 function updateStatus(message) {
     document.getElementById('status').textContent = message;
 }
 
+// Update progress bar
 function updateProgress(percent) {
     const container = document.getElementById('progressContainer');
     const bar = document.getElementById('progressBar');
@@ -342,10 +294,12 @@ function updateProgress(percent) {
     bar.style.width = `${percent * 100}%`;
 }
 
+// Hide progress bar
 function hideProgress() {
     document.getElementById('progressContainer').style.display = 'none';
 }
 
+// Add sequential result to table
 function addSequentialResult(result, algorithm = 'mc') {
     const tableId = algorithm === 'mc33' ? '#mc33SequentialTable' : '#mcSequentialTable';
     const tbody = document.querySelector(`${tableId} tbody`);
@@ -361,6 +315,7 @@ function addSequentialResult(result, algorithm = 'mc') {
     tbody.appendChild(row);
 }
 
+// Add parallel result to table
 function addParallelResult(result, sequentialTime, algorithm = 'mc') {
     const tableId = algorithm === 'mc33' ? '#mc33ParallelTable' : '#mcParallelTable';
     const tbody = document.querySelector(`${tableId} tbody`);
@@ -377,6 +332,7 @@ function addParallelResult(result, sequentialTime, algorithm = 'mc') {
     tbody.appendChild(row);
 }
 
+// Add voxel sequential result to table
 function addVoxelSequentialResult(result) {
     const tbody = document.querySelector('#voxelSequentialTable tbody');
     const row = document.createElement('tr');
@@ -391,6 +347,7 @@ function addVoxelSequentialResult(result) {
     tbody.appendChild(row);
 }
 
+// Add voxel parallel result to table
 function addVoxelParallelResult(result, sequentialTime) {
     const tbody = document.querySelector('#voxelParallelTable tbody');
     const row = document.createElement('tr');
@@ -406,6 +363,7 @@ function addVoxelParallelResult(result, sequentialTime) {
     tbody.appendChild(row);
 }
 
+// Create chart configuration template
 function createChartConfig(title = '') {
     return {
         type: 'line',
@@ -449,11 +407,11 @@ function createChartConfig(title = '') {
                     },
                     ticks: {
                         color: '#888',
-                        callback: function(value) {
+                        callback: function (value) {
                             return formatNumber(value);
                         }
                     },
-                    grid: { color: 'rgba(255,255,255,0.05)' }
+                    grid: {color: 'rgba(255,255,255,0.05)'}
                 },
                 y: {
                     type: 'logarithmic',
@@ -465,11 +423,11 @@ function createChartConfig(title = '') {
                     },
                     ticks: {
                         color: '#888',
-                        callback: function(value) {
+                        callback: function (value) {
                             return formatTime(value);
                         }
                     },
-                    grid: { color: 'rgba(255,255,255,0.05)' }
+                    grid: {color: 'rgba(255,255,255,0.05)'}
                 }
             },
             plugins: {
@@ -491,10 +449,10 @@ function createChartConfig(title = '') {
                 },
                 tooltip: {
                     callbacks: {
-                        title: function(context) {
+                        title: function (context) {
                             return formatNumber(context[0].parsed.x) + ' cubes';
                         },
-                        label: function(context) {
+                        label: function (context) {
                             return `${context.dataset.label}: ${formatTime(context.parsed.y)}`;
                         }
                     }
@@ -504,6 +462,7 @@ function createChartConfig(title = '') {
     };
 }
 
+// Initialize charts on screen
 function initCharts() {
     const voxelCtx = document.getElementById('voxelPerformanceChart').getContext('2d');
     voxelChart = new Chart(voxelCtx, createChartConfig('Voxel Counting Performance'));
@@ -515,6 +474,7 @@ function initCharts() {
     mc33Chart = new Chart(mc33Ctx, createChartConfig('Marching Cubes 33 Performance'));
 }
 
+// Update chart with new data point
 function updateChart(cubes, sequentialTime, parallelTime, algorithm = 'mc') {
     let chart;
     if (algorithm === 'voxel') {
@@ -526,15 +486,16 @@ function updateChart(cubes, sequentialTime, parallelTime, algorithm = 'mc') {
     }
     if (!chart) return;
 
-    // Ensure times are at least 0.001ms for logarithmic scale (can't plot 0)
+    // Ensure times are at least 0.001ms for logarithmic scale
     const seqTime = Math.max(sequentialTime, 0.001);
     const parTime = Math.max(parallelTime, 0.001);
 
-    chart.data.datasets[0].data.push({ x: cubes, y: seqTime });
-    chart.data.datasets[1].data.push({ x: cubes, y: parTime });
+    chart.data.datasets[0].data.push({x: cubes, y: seqTime});
+    chart.data.datasets[1].data.push({x: cubes, y: parTime});
     chart.update();
 }
 
+// Clear all results and reset UI
 function clearResults() {
     voxelSequentialResults.length = 0;
     voxelParallelResults.length = 0;
@@ -550,6 +511,7 @@ function clearResults() {
     document.querySelector('#mc33SequentialTable tbody').innerHTML = '';
     document.querySelector('#mc33ParallelTable tbody').innerHTML = '';
 
+    // Reset charts
     if (voxelChart) {
         voxelChart.data.datasets[0].data = [];
         voxelChart.data.datasets[1].data = [];
@@ -567,10 +529,7 @@ function clearResults() {
     }
 }
 
-// ============================================================================
-// Main Benchmark Runner
-// ============================================================================
-
+// Main function to run benchmarks
 async function runBenchmarks() {
     if (isRunning) return;
 
@@ -584,6 +543,7 @@ async function runBenchmarks() {
     startBtn.style.display = 'none';
     stopBtn.style.display = 'inline-block';
 
+    // Show results sections
     document.getElementById('voxelChartSection').style.display = 'block';
     document.getElementById('voxelResultsContainer').style.display = 'grid';
     document.getElementById('mcChartSection').style.display = 'block';
@@ -593,12 +553,13 @@ async function runBenchmarks() {
 
     clearResults();
 
+    // Initialize charts if not already done
     if (!voxelChart || !mcChart || !mc33Chart) {
         initCharts();
     }
 
     const testSizes = generateTestSizes();
-    // Total tests: each size × 3 algorithms × 2 modes (sequential + parallel)
+    // 3 algorithms and 2 tests each
     const totalTests = testSizes.length * 6;
     let completedTests = 0;
 
@@ -607,14 +568,16 @@ async function runBenchmarks() {
     // Run Voxel Counting benchmarks first
     updateStatus('=== Voxel Counting Benchmarks ===');
 
+    // For each test size
     for (let i = 0; i < testSizes.length; i++) {
         if (shouldStop) {
             updateStatus('Benchmark stopped by user');
             break;
         }
 
+        // Get test configuration
         const testConfig = testSizes[i];
-        const { size, cubes, label } = testConfig;
+        const {size, cubes, label} = testConfig;
         const voxels = size * size * size;
 
         // Generate grid with Perlin noise
@@ -628,6 +591,7 @@ async function runBenchmarks() {
         updateStatus(`[Voxel] Sequential test (${label} = ${formatNumber(voxels)} voxels)...`);
         await new Promise(resolve => setTimeout(resolve, 10));
 
+        // Benchmark
         const seqResult = benchmarkVoxelSequential(grid, 0.5);
         seqResult.label = label;
         seqResult.voxels = voxels;
@@ -643,6 +607,7 @@ async function runBenchmarks() {
         updateStatus(`[Voxel] Parallel test (${label} = ${formatNumber(voxels)} voxels)...`);
         await new Promise(resolve => setTimeout(resolve, 10));
 
+        // Benchmark
         const parResult = await benchmarkVoxelParallel(grid, 0.5);
         parResult.label = label;
         parResult.voxels = voxels;
@@ -654,6 +619,7 @@ async function runBenchmarks() {
 
         updateChart(voxels, seqResult.time, parResult.time, 'voxel');
 
+        // Small delay to keep UI responsive
         await new Promise(resolve => setTimeout(resolve, 50));
     }
 
@@ -661,54 +627,54 @@ async function runBenchmarks() {
     if (!shouldStop) {
         updateStatus('=== Marching Cubes (MC) Benchmarks ===');
 
-    for (let i = 0; i < testSizes.length; i++) {
-        if (shouldStop) {
-            updateStatus('Benchmark stopped by user');
-            break;
+        for (let i = 0; i < testSizes.length; i++) {
+            if (shouldStop) {
+                updateStatus('Benchmark stopped by user');
+                break;
+            }
+
+            const testConfig = testSizes[i];
+            const {size, cubes, label} = testConfig;
+
+            // Generate grid with Perlin noise
+            updateStatus(`[MC] Generating Perlin noise grid (${label})...`);
+            await new Promise(resolve => setTimeout(resolve, 10));
+
+            const frequency = 0.05 + (0.1 / Math.log2(size + 1));
+            const grid = generatePerlinGrid(size, frequency, 42);
+
+            // Run sequential MC benchmark
+            updateStatus(`[MC] Sequential test (${label} = ${formatNumber(cubes)} cubes)...`);
+            await new Promise(resolve => setTimeout(resolve, 10));
+
+            const seqResult = benchmarkSequential(grid, 0.5, 'mc');
+            seqResult.label = label;
+            seqResult.cubes = cubes;
+            mcSequentialResults.push(seqResult);
+            addSequentialResult(seqResult, 'mc');
+
+            completedTests++;
+            updateProgress(completedTests / totalTests);
+
+            if (shouldStop) break;
+
+            // Run parallel MC benchmark
+            updateStatus(`[MC] Parallel test (${label} = ${formatNumber(cubes)} cubes)...`);
+            await new Promise(resolve => setTimeout(resolve, 10));
+
+            const parResult = await benchmarkParallel(grid, 0.5, 'mc');
+            parResult.label = label;
+            parResult.cubes = cubes;
+            mcParallelResults.push(parResult);
+            addParallelResult(parResult, seqResult.time, 'mc');
+
+            completedTests++;
+            updateProgress(completedTests / totalTests);
+
+            updateChart(cubes, seqResult.time, parResult.time, 'mc');
+
+            await new Promise(resolve => setTimeout(resolve, 50));
         }
-
-        const testConfig = testSizes[i];
-        const { size, cubes, label } = testConfig;
-
-        // Generate grid with Perlin noise
-        updateStatus(`[MC] Generating Perlin noise grid (${label})...`);
-        await new Promise(resolve => setTimeout(resolve, 10));
-
-        const frequency = 0.05 + (0.1 / Math.log2(size + 1));
-        const grid = generatePerlinGrid(size, frequency, 42);
-
-        // Run sequential MC benchmark
-        updateStatus(`[MC] Sequential test (${label} = ${formatNumber(cubes)} cubes)...`);
-        await new Promise(resolve => setTimeout(resolve, 10));
-
-        const seqResult = benchmarkSequential(grid, 0.5, 'mc');
-        seqResult.label = label;
-        seqResult.cubes = cubes;
-        mcSequentialResults.push(seqResult);
-        addSequentialResult(seqResult, 'mc');
-
-        completedTests++;
-        updateProgress(completedTests / totalTests);
-
-        if (shouldStop) break;
-
-        // Run parallel MC benchmark
-        updateStatus(`[MC] Parallel test (${label} = ${formatNumber(cubes)} cubes)...`);
-        await new Promise(resolve => setTimeout(resolve, 10));
-
-        const parResult = await benchmarkParallel(grid, 0.5, 'mc');
-        parResult.label = label;
-        parResult.cubes = cubes;
-        mcParallelResults.push(parResult);
-        addParallelResult(parResult, seqResult.time, 'mc');
-
-        completedTests++;
-        updateProgress(completedTests / totalTests);
-
-        updateChart(cubes, seqResult.time, parResult.time, 'mc');
-
-        await new Promise(resolve => setTimeout(resolve, 50));
-    }
     }
 
     // Run MC33 benchmarks
@@ -722,7 +688,7 @@ async function runBenchmarks() {
             }
 
             const testConfig = testSizes[i];
-            const { size, cubes, label } = testConfig;
+            const {size, cubes, label} = testConfig;
 
             // Generate grid with Perlin noise
             updateStatus(`[MC33] Generating Perlin noise grid (${label})...`);
@@ -768,6 +734,7 @@ async function runBenchmarks() {
     // Cleanup workers
     terminateWorkers();
 
+    // Finalize UI
     hideProgress();
     startBtn.disabled = false;
     startBtn.style.display = 'inline-block';
@@ -779,15 +746,13 @@ async function runBenchmarks() {
     }
 }
 
+// Stop benchmarks
 function stopBenchmarks() {
     shouldStop = true;
     updateStatus('Stopping benchmark...');
 }
 
-// ============================================================================
-// Initialization
-// ============================================================================
-
+// Once DOM is loaded, set up event listeners
 document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('startBtn').addEventListener('click', runBenchmarks);
     document.getElementById('stopBtn').addEventListener('click', stopBenchmarks);

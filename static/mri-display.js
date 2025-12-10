@@ -1,7 +1,16 @@
 import {createGrid, createGridFromMatrix, forEachCell} from './grid-display.js';
-import {createScene, startAnimationLoop, resetCameraForGrid} from './scene-setup.js';
-import {initLoadingOverlay, showLoading, hideLoading, updateProgress, nextFrame} from './loading-utils.js';
-import {buildMeshes, disposeMeshes, addMeshesToScene, applyVisibility, setupVisibilityToggles, setupThresholdControls, setParallelProcessing} from './mesh-builder.js';
+import {createScene, resetCameraForGrid, startAnimationLoop} from './scene-setup.js';
+import {hideLoading, initLoadingOverlay, nextFrame, showLoading, updateProgress} from './loading-utils.js';
+import {
+    addMeshesToScene,
+    applyVisibility,
+    buildMeshes,
+    disposeMeshes,
+    setParallelProcessing,
+    setupThresholdControls,
+    setupVisibilityToggles
+} from './mesh-builder.js';
+import {toroidalField} from "./marching-cubes-core";
 
 // Initialize scene
 const {scene, camera, renderer, controls} = createScene();
@@ -12,23 +21,6 @@ initLoadingOverlay();
 
 // Create grid with toroidal field as default
 let grid = createGrid(32, 0);
-
-function toroidalField(x, y, z, grid) {
-    const sizeX = grid.sizeX ?? grid.size;
-    const sizeY = grid.sizeY ?? grid.size;
-    const sizeZ = grid.sizeZ ?? grid.size;
-    const cx = (sizeX - 1) / 2;
-    const cy = (sizeY - 1) / 2;
-    const cz = (sizeZ - 1) / 2;
-    const r1 = 7.0; // major radius
-    const r2 = 4.0; // minor radius
-    const dx = x - cx;
-    const dy = y - cy;
-    const dz = z - cz;
-    const q = Math.sqrt(dz * dz + dy * dy) - r1;
-    const dist = Math.sqrt(q * q + dx * dx);
-    return 1.0 - dist / r2; // linear falloff
-}
 
 // Initialize with default toroidal field
 forEachCell(grid, (x, y, z) => {
@@ -44,7 +36,7 @@ let meshes = {
     points: null
 };
 
-// ISO level for marching cubes (mutable via slider)
+// ISO level for marching cubes
 let isoLevel = 0.2;
 
 // Checkbox references
@@ -55,10 +47,7 @@ const checkboxes = {
     cbPts: document.getElementById('toggle-points')
 };
 
-/**
- * Rebuild all meshes from the current grid data
- * @param {boolean} resetCamera - Whether to reset camera position (default: false)
- */
+// Rebuild all meshes from the current grid data
 async function rebuildMeshes(resetCamera = false) {
     // Store visibility states before removing
     const visibilityState = {
@@ -89,7 +78,7 @@ async function rebuildMeshes(resetCamera = false) {
     // Add to scene
     addMeshesToScene(scene, meshes);
 
-    // Update camera to fit new grid dimensions (only when loading new data)
+    // Update camera to fit new grid dimensions
     if (resetCamera) {
         resetCameraForGrid(camera, controls, grid);
         console.log(`Rebuilt meshes for grid: ${grid.sizeX ?? grid.size}x${grid.sizeY ?? grid.size}x${grid.sizeZ ?? grid.size}`);
@@ -98,9 +87,7 @@ async function rebuildMeshes(resetCamera = false) {
     }
 }
 
-/**
- * Load MRI data and rebuild the grid and meshes
- */
+// Load MRI data from matrix and update meshes
 async function loadMRIData(matrix) {
     showLoading('Building meshes...');
     await nextFrame();
@@ -146,6 +133,7 @@ document.addEventListener('file-selected', async (e) => {
     showLoading('Loading MRI data...');
     await nextFrame();
 
+    // Load file data
     try {
         const matrix = await loadFile(selected);
         console.log('Loaded file data:', matrix);
@@ -156,6 +144,7 @@ document.addEventListener('file-selected', async (e) => {
     }
 });
 
+// Load binary MRI data file and parse into matrix
 async function loadFile(filename) {
     const res = await fetch(`/api/mri-data/${encodeURIComponent(filename)}`);
     const buffer = await res.arrayBuffer();
@@ -185,19 +174,20 @@ async function loadFile(filename) {
     }
 
     // Start of actual tensor data
-    const dataStart = 16; // 12 bytes dims + 4 bytes dtype/padding
+    const dataStart = 16;
 
     // Create typed array view
     const arr = new TypedArrayConstructor(buffer, dataStart);
 
     // Optionally reshape for convenience
-    const matrix = {shape: [d0, d1, d2], data: arr};
-    return matrix;
+    return {shape: [d0, d1, d2], data: arr};
 }
 
+// Populate file selection dropdown
 async function populateFileSelect() {
     const sel = document.getElementById('file-select');
     try {
+        // Fetch file options from server
         const res = await fetch('/api/file-options');
         if (!res.ok) throw new Error(res.statusText);
         let items = await res.json();
@@ -210,6 +200,7 @@ async function populateFileSelect() {
         sel.appendChild(emptyOpt);
         sel.value = '';
 
+        // Populate options
         if (!Array.isArray(items)) items = [];
         items.forEach(it => {
             const opt = document.createElement('option');
@@ -233,8 +224,10 @@ async function populateFileSelect() {
     }
 }
 
+// Initial population of file select
 populateFileSelect();
 
+// Handle file selection changes
 document.getElementById('file-select').addEventListener('change', (e) => {
     document.dispatchEvent(new CustomEvent('file-selected', {detail: e.target.value}));
 });
@@ -248,4 +241,5 @@ async function initialize() {
     hideLoading();
 }
 
+// Start initialization
 initialize();

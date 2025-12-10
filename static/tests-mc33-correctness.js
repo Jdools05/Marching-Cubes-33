@@ -1,18 +1,7 @@
-/**
- * MC33 Correctness Tests
- * Tests all 33 base cases of the Marching Cubes 33 algorithm
- */
+import {marchingCubes33Chunk, marchingCubesChunk} from './marching-cubes-core.js';
+import {edgeMasks, triangleTable} from './marching-cubes-lookup.js';
 
-import { marchingCubes33Chunk, marchingCubesChunk } from './marching-cubes-core.js';
-import { edgeMasks, triangleTable } from './marching-cubes-lookup.js';
-
-// ============================================================================
-// MC33 Base Cases Definition
-// ============================================================================
-
-/**
- * The 33 base cases in Marching Cubes 33
- */
+// List of all the MC33 base test cases
 const MC33_BASE_CASES = [
     // Case 0: All outside (no triangles)
     {
@@ -368,18 +357,11 @@ const MC33_BASE_CASES = [
     }
 ];
 
-// ============================================================================
-// Test Infrastructure
-// ============================================================================
-
-/**
- * Create a minimal grid containing a single cell with specific corner values
- * NOTE: In the MC algorithm, values LESS than isoLevel are considered "inside"
- * So insideValue should be less than isoLevel, outsideValue should be greater
- */
+// creates a single cell grid with specified cube index
 function createSingleCellGrid(cubeIndex, insideValue = 0.0, outsideValue = 1.0) {
     const data = new Float32Array(8);
 
+    // Set corner values based on cube index
     for (let i = 0; i < 8; i++) {
         data[i] = (cubeIndex & (1 << i)) ? insideValue : outsideValue;
     }
@@ -392,9 +374,7 @@ function createSingleCellGrid(cubeIndex, insideValue = 0.0, outsideValue = 1.0) 
     };
 }
 
-/**
- * Create a grid with specific corner values for ambiguity testing
- */
+// creates a single cell grid with specified corner values
 function createSingleCellGridWithValues(cornerValues) {
     const data = new Float32Array(cornerValues);
     return {
@@ -405,9 +385,7 @@ function createSingleCellGridWithValues(cornerValues) {
     };
 }
 
-/**
- * Run MC33 algorithm on a single cell and return results
- */
+// Run MC33 algorithm on a single cell
 function runMC33OnCell(grid, isoLevel = 0.5) {
     const params = {
         data: grid.data,
@@ -432,9 +410,7 @@ function runMC33OnCell(grid, isoLevel = 0.5) {
     };
 }
 
-/**
- * Run standard MC algorithm on a single cell for comparison
- */
+// Run MC algorithm on a single cell
 function runMCOnCell(grid, isoLevel = 0.5) {
     const params = {
         data: grid.data,
@@ -459,9 +435,7 @@ function runMCOnCell(grid, isoLevel = 0.5) {
     };
 }
 
-/**
- * Count intersected edges from cube index
- */
+// Count number of intersected edges from cube index
 function countIntersectedEdges(cubeIndex) {
     const mask = edgeMasks[cubeIndex];
     let count = 0;
@@ -471,21 +445,21 @@ function countIntersectedEdges(cubeIndex) {
     return count;
 }
 
-/**
- * Check if triangles form a valid mesh (basic topology check)
- */
+// Check mesh topology for degenerate triangles and zero-area triangles
 function validateMeshTopology(positions) {
-    if (positions.length === 0) return { valid: true, issues: [] };
+    if (positions.length === 0) return {valid: true, issues: []};
 
     const issues = [];
     const triangleCount = positions.length / 9;
 
+    // Check each triangle
     for (let t = 0; t < triangleCount; t++) {
         const base = t * 9;
         const v0 = [positions[base], positions[base + 1], positions[base + 2]];
         const v1 = [positions[base + 3], positions[base + 4], positions[base + 5]];
         const v2 = [positions[base + 6], positions[base + 7], positions[base + 8]];
 
+        // Check for coincident vertices
         const d01 = distance(v0, v1);
         const d02 = distance(v0, v2);
         const d12 = distance(v1, v2);
@@ -507,6 +481,7 @@ function validateMeshTopology(positions) {
     };
 }
 
+// Helper functions for distance
 function distance(a, b) {
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
@@ -514,6 +489,7 @@ function distance(a, b) {
     return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+// Helper function for triangle area using cross product
 function triangleArea(v0, v1, v2) {
     const e1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
     const e2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
@@ -525,11 +501,9 @@ function triangleArea(v0, v1, v2) {
     return 0.5 * Math.sqrt(cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]);
 }
 
-/**
- * Check that normals are properly normalized
- */
+// Validate normals are unit length
 function validateNormals(normals) {
-    if (normals.length === 0) return { valid: true, issues: [] };
+    if (normals.length === 0) return {valid: true, issues: []};
 
     const issues = [];
     const normalCount = normals.length / 3;
@@ -551,10 +525,7 @@ function validateNormals(normals) {
     };
 }
 
-// ============================================================================
-// Test Runner
-// ============================================================================
-
+// Main MC33 Test Runner Class
 class MC33TestRunner {
     constructor() {
         this.results = [];
@@ -562,6 +533,7 @@ class MC33TestRunner {
         this.failed = 0;
     }
 
+    // Runs a single test case
     runTest(testCase) {
         const startTime = performance.now();
         const result = {
@@ -575,11 +547,13 @@ class MC33TestRunner {
         };
 
         try {
+            // Create grid for the test case
             const grid = createSingleCellGrid(testCase.cubeIndex);
             const mc33Result = runMC33OnCell(grid);
             result.details.triangleCount = mc33Result.triangleCount;
             result.details.vertexCount = mc33Result.vertexCount;
 
+            // Validate triangle count
             if (testCase.expectedTriangles) {
                 const [minTri, maxTri] = testCase.expectedTriangles;
                 if (mc33Result.triangleCount < minTri || mc33Result.triangleCount > maxTri) {
@@ -590,6 +564,7 @@ class MC33TestRunner {
                 }
             }
 
+            // Validate intersected edges
             const edgeCount = countIntersectedEdges(testCase.cubeIndex);
             result.details.intersectedEdges = edgeCount;
             if (testCase.expectedEdges !== undefined && edgeCount !== testCase.expectedEdges) {
@@ -599,6 +574,7 @@ class MC33TestRunner {
                 );
             }
 
+            // Validate mesh topology
             const topologyCheck = validateMeshTopology(mc33Result.positions);
             result.details.validTopology = topologyCheck.valid;
             if (!topologyCheck.valid) {
@@ -606,6 +582,7 @@ class MC33TestRunner {
                 result.errors.push(...topologyCheck.issues);
             }
 
+            // Validate normals
             const normalCheck = validateNormals(mc33Result.normals);
             result.details.validNormals = normalCheck.valid;
             if (!normalCheck.valid) {
@@ -613,6 +590,7 @@ class MC33TestRunner {
                 result.errors.push(...normalCheck.issues);
             }
 
+            // Compare with standard MC algorithm if not ambiguous
             if (!testCase.ambiguous) {
                 const mcResult = runMCOnCell(grid);
                 result.details.mcTriangleCount = mcResult.triangleCount;
@@ -621,6 +599,7 @@ class MC33TestRunner {
                 }
             }
 
+            // Test ambiguity resolution if specified
             if (testCase.testAmbiguity) {
                 const ambiguityResult = this.testAmbiguityResolution(testCase);
                 result.details.ambiguityTest = ambiguityResult;
@@ -637,6 +616,7 @@ class MC33TestRunner {
 
         result.time = performance.now() - startTime;
 
+        // Record pass/fail
         if (result.passed) {
             this.passed++;
         } else {
@@ -647,19 +627,21 @@ class MC33TestRunner {
         return result;
     }
 
+    // Test ambiguity resolution for a given test case
     testAmbiguityResolution(testCase) {
-        const result = { passed: true, errors: [], details: [] };
+        const result = {passed: true, errors: [], details: []};
         const cubeIndex = testCase.cubeIndex;
 
         // Inside values < isoLevel (0.5), outside values > isoLevel
         const grid1 = createSingleCellGrid(cubeIndex, 0.0, 1.0);
         const result1 = runMC33OnCell(grid1, 0.5);
-        result.details.push({ config: 'standard', triangles: result1.triangleCount });
+        result.details.push({config: 'standard', triangles: result1.triangleCount});
 
         const grid2 = createSingleCellGrid(cubeIndex, 0.4, 0.6);
         const result2 = runMC33OnCell(grid2, 0.5);
-        result.details.push({ config: 'close', triangles: result2.triangleCount });
+        result.details.push({config: 'close', triangles: result2.triangleCount});
 
+        // Asymmetric values around isoLevel
         const cornerValues = new Array(8).fill(0.0);
         for (let i = 0; i < 8; i++) {
             if (cubeIndex & (1 << i)) {
@@ -670,10 +652,12 @@ class MC33TestRunner {
                 cornerValues[i] = 0.7 + 0.1 * (i % 3);
             }
         }
+        // Run MC33 on asymmetric configuration
         const grid3 = createSingleCellGridWithValues(cornerValues);
         const result3 = runMC33OnCell(grid3, 0.5);
-        result.details.push({ config: 'asymmetric', triangles: result3.triangleCount });
+        result.details.push({config: 'asymmetric', triangles: result3.triangleCount});
 
+        // Analyze results
         for (const detail of result.details) {
             if (detail.triangles < 0) {
                 result.passed = false;
@@ -684,15 +668,18 @@ class MC33TestRunner {
         return result;
     }
 
+    // Runs all test cases with optional progress callback
     async runAllTests(updateCallback) {
         this.results = [];
         this.passed = 0;
         this.failed = 0;
 
+        // Run each test case
         for (let i = 0; i < MC33_BASE_CASES.length; i++) {
             const testCase = MC33_BASE_CASES[i];
             const result = this.runTest(testCase);
 
+            // Update progress
             if (updateCallback) {
                 updateCallback(result, i, MC33_BASE_CASES.length);
             }
@@ -709,14 +696,12 @@ class MC33TestRunner {
     }
 }
 
-// ============================================================================
-// UI Functions
-// ============================================================================
-
+// Updates status message
 function updateStatus(message) {
     document.getElementById('status').textContent = message;
 }
 
+// Updates progress bar
 function updateProgress(percent) {
     const container = document.getElementById('progressContainer');
     const bar = document.getElementById('progressBar');
@@ -724,10 +709,12 @@ function updateProgress(percent) {
     bar.style.width = `${percent * 100}%`;
 }
 
+// Hides progress bar
 function hideProgress() {
     document.getElementById('progressContainer').style.display = 'none';
 }
 
+// Updates summary counts
 function updateSummary(passed, failed, total) {
     document.getElementById('passedCount').textContent = passed;
     document.getElementById('failedCount').textContent = failed;
@@ -740,11 +727,13 @@ function updateSummary(passed, failed, total) {
     failedBox.className = 'summary-box' + (failed > 0 ? ' failed' : '');
 }
 
+// Adds a test result to the results list
 function addTestResult(result) {
     const list = document.getElementById('testCaseList');
     const div = document.createElement('div');
     div.className = `test-case ${result.passed ? 'passed' : 'failed'}`;
 
+    // Convert cube index to binary string
     const cubeIndexBinary = result.cubeIndex !== undefined
         ? result.cubeIndex.toString(2).padStart(8, '0')
         : 'N/A';
@@ -757,6 +746,7 @@ function addTestResult(result) {
         detailsHtml += ` | Edges: ${result.details.intersectedEdges}`;
     }
 
+    // Add MC comparison if available
     let errorsHtml = '';
     if (result.errors.length > 0) {
         errorsHtml = `<div class="error-message">${result.errors.join('; ')}</div>`;
@@ -777,15 +767,13 @@ function addTestResult(result) {
     list.appendChild(div);
 }
 
+// Clears previous results
 function clearResults() {
     document.getElementById('testCaseList').innerHTML = '';
     updateSummary(0, 0, 0);
 }
 
-// ============================================================================
-// Main Entry Point
-// ============================================================================
-
+// Main function to run tests
 async function runTests() {
     const runButton = document.getElementById('runTests');
     runButton.disabled = true;
@@ -795,6 +783,7 @@ async function runTests() {
 
     const runner = new MC33TestRunner();
 
+    // Run all tests with progress updates
     try {
         const summary = await runner.runAllTests((result, index, total) => {
             addTestResult(result);
@@ -804,6 +793,7 @@ async function runTests() {
 
         hideProgress();
 
+        // Final status message
         const statusMsg = summary.failed === 0
             ? `All ${summary.total} tests passed! ✓`
             : `${summary.passed}/${summary.total} tests passed, ${summary.failed} failed`;

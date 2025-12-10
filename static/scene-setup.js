@@ -34,27 +34,20 @@ export function createScene() {
         renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    return { THREE, scene, camera, renderer, controls };
+    return {THREE, scene, camera, renderer, controls};
 }
 
-/**
- * Start the animation loop
- * @param {Object} sceneContext - { scene, camera, renderer, controls }
- */
-export function startAnimationLoop({ scene, camera, renderer, controls }) {
+// Start the animation loop
+export function startAnimationLoop({scene, camera, renderer, controls}) {
     function animate() {
         controls.update();
         renderer.render(scene, camera);
     }
+
     renderer.setAnimationLoop(animate);
 }
 
-/**
- * Reset camera to fit grid dimensions
- * @param {Object} camera - THREE.PerspectiveCamera
- * @param {Object} controls - OrbitControls
- * @param {Object} grid - Grid object with size properties
- */
+// Move camera to fit the grid
 export function resetCameraForGrid(camera, controls, grid) {
     const sizeX = grid.sizeX ?? grid.size;
     const sizeY = grid.sizeY ?? grid.size;
@@ -67,4 +60,4 @@ export function resetCameraForGrid(camera, controls, grid) {
     controls.update();
 }
 
-export { THREE };
+export {THREE};

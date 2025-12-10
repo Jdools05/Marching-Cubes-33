@@ -13,10 +13,7 @@ import {updateProgress, nextFrame} from './loading-utils.js';
 // Configuration for parallel processing
 let useParallelProcessing = true;
 
-/**
- * Enable or disable parallel processing using Web Workers
- * @param {boolean} enabled - Whether to use parallel processing
- */
+// Set parallel processing option
 export function setParallelProcessing(enabled) {
     useParallelProcessing = enabled;
     if (!enabled) {
@@ -24,15 +21,7 @@ export function setParallelProcessing(enabled) {
     }
 }
 
-/**
- * Check if parallel processing is enabled
- * @returns {boolean}
- */
-export function isParallelProcessingEnabled() {
-    return useParallelProcessing;
-}
-
-// Default materials for meshes (reusable)
+// Default materials for meshes
 export const mcMaterial = new THREE.MeshStandardMaterial({
     color: 0xff8800,
     metalness: 0.1,
@@ -47,14 +36,7 @@ export const mc33Material = new THREE.MeshStandardMaterial({
     side: THREE.DoubleSide
 });
 
-/**
- * Build all meshes from grid data with progress reporting
- * @param {Object} grid - Grid object with data
- * @param {number} isoLevel - ISO level for marching cubes
- * @param {Object} options - Optional configuration
- * @param {Function} options.pointCloudAlpha - Alpha function for point cloud (default: v => Math.max(v, 0.05))
- * @returns {Promise<Object>} - { voxelMesh, mcMesh, mc33Mesh, points }
- */
+// Build all meshes from the scalar field grid
 export async function buildMeshes(grid, isoLevel, options = {}) {
     const {
         pointCloudAlpha = (v) => Math.max(v, 0.05)
@@ -63,7 +45,7 @@ export async function buildMeshes(grid, isoLevel, options = {}) {
     const parallel = useParallelProcessing;
     const modeLabel = parallel ? ' (parallel)' : '';
 
-    // Create new voxel mesh (5-20%)
+    // Create new voxel mesh
     updateProgress(`Building voxel mesh${modeLabel}... 0%`, 5);
     await nextFrame();
     const voxelMesh = parallel
@@ -76,7 +58,7 @@ export async function buildMeshes(grid, isoLevel, options = {}) {
             updateProgress(`Building voxel mesh... ${Math.round(p * 100)}%`, progress);
         });
 
-    // Create new marching cubes mesh (20-45%)
+    // Create new marching cubes mesh
     updateProgress(`Building marching cubes${modeLabel}... 0%`, 20);
     await nextFrame();
     const mcGeom = parallel
@@ -92,7 +74,7 @@ export async function buildMeshes(grid, isoLevel, options = {}) {
     mcMesh.castShadow = true;
     mcMesh.receiveShadow = true;
 
-    // Create new MC33 mesh (45-70%)
+    // Create new MC33 mesh
     updateProgress(`Building MC33${modeLabel}... 0%`, 45);
     await nextFrame();
     const mc33Geom = parallel
@@ -108,10 +90,14 @@ export async function buildMeshes(grid, isoLevel, options = {}) {
     mc33Mesh.castShadow = true;
     mc33Mesh.receiveShadow = true;
 
-    // Create new point cloud (70-100%)
+    // Create new point cloud
     updateProgress('Building point cloud... 0%', 70);
     await nextFrame();
-    const points = await makePointCloudAsync(THREE, grid, {threshold: -10, cellSize: 1, alpha: pointCloudAlpha}, (p) => {
+    const points = await makePointCloudAsync(THREE, grid, {
+        threshold: -10,
+        cellSize: 1,
+        alpha: pointCloudAlpha
+    }, (p) => {
         const progress = 70 + p * 30;
         updateProgress(`Building point cloud... ${Math.round(p * 100)}%`, progress);
     });
@@ -119,16 +105,12 @@ export async function buildMeshes(grid, isoLevel, options = {}) {
     updateProgress('Finalizing...', 100);
     await nextFrame();
 
-    return { voxelMesh, mcMesh, mc33Mesh, points };
+    return {voxelMesh, mcMesh, mc33Mesh, points};
 }
 
-/**
- * Remove and dispose of meshes from scene
- * @param {Object} scene - THREE.Scene
- * @param {Object} meshes - { voxelMesh, mcMesh, mc33Mesh, points }
- */
+// Dispose of existing meshes
 export function disposeMeshes(scene, meshes) {
-    const { voxelMesh, mcMesh, mc33Mesh, points } = meshes;
+    const {voxelMesh, mcMesh, mc33Mesh, points} = meshes;
 
     if (voxelMesh) {
         scene.remove(voxelMesh);
@@ -148,24 +130,16 @@ export function disposeMeshes(scene, meshes) {
     }
 }
 
-/**
- * Add meshes to scene
- * @param {Object} scene - THREE.Scene
- * @param {Object} meshes - { voxelMesh, mcMesh, mc33Mesh, points }
- */
+// Add meshes to the scene
 export function addMeshesToScene(scene, meshes) {
-    const { voxelMesh, mcMesh, mc33Mesh, points } = meshes;
+    const {voxelMesh, mcMesh, mc33Mesh, points} = meshes;
     scene.add(voxelMesh, mcMesh, mc33Mesh, points);
 }
 
-/**
- * Apply visibility settings to meshes based on checkbox states
- * @param {Object} meshes - { voxelMesh, mcMesh, mc33Mesh, points }
- * @param {Object} checkboxes - { cbVox, cbMC, cbMC33, cbPts }
- */
+// Apply visibility settings from checkboxes to meshes
 export function applyVisibility(meshes, checkboxes) {
-    const { voxelMesh, mcMesh, mc33Mesh, points } = meshes;
-    const { cbVox, cbMC, cbMC33, cbPts } = checkboxes;
+    const {voxelMesh, mcMesh, mc33Mesh, points} = meshes;
+    const {cbVox, cbMC, cbMC33, cbPts} = checkboxes;
 
     if (voxelMesh) voxelMesh.visible = cbVox?.checked ?? false;
     if (mcMesh) mcMesh.visible = cbMC?.checked ?? false;
@@ -173,13 +147,9 @@ export function applyVisibility(meshes, checkboxes) {
     if (points) points.visible = cbPts?.checked ?? true;
 }
 
-/**
- * Setup visibility toggle event listeners for checkboxes
- * @param {Object} checkboxes - { cbVox, cbMC, cbMC33, cbPts }
- * @param {Function} getMeshes - Function that returns current meshes object
- */
+// Setup visibility toggle listeners
 export function setupVisibilityToggles(checkboxes, getMeshes) {
-    const { cbVox, cbMC, cbMC33, cbPts } = checkboxes;
+    const {cbVox, cbMC, cbMC33, cbPts} = checkboxes;
 
     cbVox?.addEventListener('change', () => {
         const meshes = getMeshes();
@@ -199,10 +169,7 @@ export function setupVisibilityToggles(checkboxes, getMeshes) {
     });
 }
 
-/**
- * Setup threshold slider and confirm button
- * @param {Function} onThresholdChange - Callback when threshold changes, receives new threshold value
- */
+// Setup threshold controls
 export function setupThresholdControls(onThresholdChange) {
     const thresholdSlider = document.getElementById('threshold-slider');
     const thresholdValue = document.getElementById('threshold-value');

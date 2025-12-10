@@ -1,27 +1,25 @@
 import {createGrid, forEachCell} from './grid-display.js';
 import {createScene, startAnimationLoop} from './scene-setup.js';
 import {initLoadingOverlay, showLoading, hideLoading, updateProgress, nextFrame} from './loading-utils.js';
-import {buildMeshes, disposeMeshes, addMeshesToScene, applyVisibility, setupVisibilityToggles, setupThresholdControls, setParallelProcessing} from './mesh-builder.js';
+import {
+    buildMeshes,
+    disposeMeshes,
+    addMeshesToScene,
+    applyVisibility,
+    setupVisibilityToggles,
+    setupThresholdControls,
+    setParallelProcessing
+} from './mesh-builder.js';
+import {toroidalField} from "./marching-cubes-core";
 // Initialize scene
 const {scene, camera, renderer, controls} = createScene();
 startAnimationLoop({scene, camera, renderer, controls});
 // Initialize loading overlay
 initLoadingOverlay();
-// Create grid with toroidal field
+// Create grid with donut field
 const grid = createGrid(32, 0);
-function toroidalField(x, y, z, grid) {
-    const cx = (grid.size - 1) / 2;
-    const cy = (grid.size - 1) / 2;
-    const cz = (grid.size - 1) / 2;
-    const r1 = 7.0; // major radius
-    const r2 = 4.0; // minor radius
-    const dx = x - cx;
-    const dy = y - cy;
-    const dz = z - cz;
-    const q = Math.sqrt(dz * dz + dy * dy) - r1;
-    const dist = Math.sqrt(q * q + dx * dx);
-    return 1.0 - dist / r2; // linear falloff
-}
+
+// Apply toroidal field to grid
 forEachCell(grid, (x, y, z) => {
     const v = toroidalField(x, y, z, grid);
     grid.data[x + y * grid.size + z * grid.size * grid.size] = v;
@@ -33,7 +31,7 @@ let meshes = {
     mc33Mesh: null,
     points: null
 };
-// ISO level for marching cubes (mutable via slider)
+// ISO level for marching cubes
 let isoLevel = 0.6;
 // Checkbox references
 const checkboxes = {
@@ -42,9 +40,8 @@ const checkboxes = {
     cbMC33: document.getElementById('toggle-mc33'),
     cbPts: document.getElementById('toggle-points')
 };
-/**
- * Rebuild all meshes from the current grid data
- */
+
+// Rebuild all meshes from the current grid data
 async function rebuildMeshes() {
     // Store visibility states before removing
     const visibilityState = {
@@ -71,6 +68,7 @@ async function rebuildMeshes() {
     addMeshesToScene(scene, meshes);
     console.log('Rebuilt meshes with ISO level: ' + isoLevel);
 }
+
 // Setup visibility toggle listeners
 setupVisibilityToggles(checkboxes, () => meshes);
 // Setup threshold controls
@@ -90,6 +88,7 @@ parallelToggle?.addEventListener('change', () => {
     setParallelProcessing(parallelToggle.checked);
     console.log('Parallel processing:', parallelToggle.checked ? 'enabled' : 'disabled');
 });
+
 // Initial mesh creation with loading screen
 async function initialize() {
     showLoading('Initializing scene...', 0);
@@ -98,5 +97,7 @@ async function initialize() {
     applyVisibility(meshes, checkboxes);
     hideLoading();
 }
+
+// Start initialization
 initialize();
 
