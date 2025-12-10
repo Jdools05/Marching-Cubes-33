@@ -10,7 +10,7 @@ import {
     setupThresholdControls,
     setupVisibilityToggles
 } from './mesh-builder.js';
-import {toroidalField} from "./marching-cubes-core";
+import {toroidalField} from "./marching-cubes-core.js";
 
 // Initialize scene
 const {scene, camera, renderer, controls} = createScene();

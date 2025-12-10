@@ -12,9 +12,22 @@ function ensureWorkerPool(numWorkers) {
     workerPool.forEach(w => w.terminate());
     workerPool = [];
 
+    // Create worker URL using import.meta.url for proper path resolution
+    const workerUrl = new URL('./marching-cubes-worker.js', import.meta.url);
+
     // Create new workers
     for (let i = 0; i < numWorkers; i++) {
-        const worker = new Worker('./marching-cubes-worker.js', {type: 'module'});
+        const worker = new Worker(workerUrl, {type: 'module'});
+        worker.onerror = (e) => {
+            console.error('Worker initialization error:', e);
+            console.error('Error details:', {
+                message: e.message,
+                filename: e.filename,
+                lineno: e.lineno,
+                colno: e.colno,
+                error: e.error
+            });
+        };
         workerPool.push(worker);
     }
     poolSize = numWorkers;
@@ -37,9 +50,18 @@ export function getOptimalWorkerCount(gridSizeZ) {
 // Run a task on a worker and return a promise for the result
 function runWorkerTask(worker, type, params, taskId) {
     return new Promise((resolve, reject) => {
+        const TIMEOUT_MS = 60000; // 60 second timeout
+        let timeoutId;
+
+        const cleanup = () => {
+            clearTimeout(timeoutId);
+            worker.removeEventListener('message', handler);
+            worker.removeEventListener('error', errorHandler);
+        };
+
         const handler = (e) => {
             if (e.data.taskId === taskId) {
-                worker.removeEventListener('message', handler);
+                cleanup();
                 if (e.data.error) {
                     reject(new Error(e.data.error));
                 } else {
@@ -47,7 +69,19 @@ function runWorkerTask(worker, type, params, taskId) {
                 }
             }
         };
+        const errorHandler = (e) => {
+            cleanup();
+            console.error('Worker error:', e);
+            reject(new Error(`Worker error: ${e.message || 'Unknown error'}`));
+        };
+
+        timeoutId = setTimeout(() => {
+            cleanup();
+            reject(new Error(`Worker task timed out after ${TIMEOUT_MS}ms`));
+        }, TIMEOUT_MS);
+
         worker.addEventListener('message', handler);
+        worker.addEventListener('error', errorHandler);
 
         // Transfer the data array to avoid copying
         // But we need the data in all workers, so we copy instead

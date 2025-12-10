@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {edgeVertexIndices, edgeMasks, triangleTable} from './marching-cubes-lookup.js';
-import {gradientAt} from './grid-display.js';
 import {cornerOffset} from "./marching-cubes-lookup.js";
+import {gradientAt} from "./marching-cubes-core.js";
 
 // Run the Marching Cubes algorithm on the given grid sequentially
 export function marchingCubes(grid, isoLevel = 0.5, opts = {}) {

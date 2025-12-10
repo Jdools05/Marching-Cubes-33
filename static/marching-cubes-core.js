@@ -1,10 +1,4 @@
-/**
- * Core marching cubes algorithms without THREE.js dependency.
- * These functions work with raw arrays and can be used in Web Workers.
- */
-
 import {edgeVertexIndices, edgeMasks, triangleTable} from './marching-cubes-lookup.js';
-import {THREE} from "./scene-setup";
 
 // Corner offsets using lookup file's bit layout:
 // i: 0..7, x = (i & 1), y = (i & 2) >> 1, z = (i & 4) >> 2
@@ -55,7 +49,20 @@ export function gradientAt(grid, x, y, z) {
     const gx = 0.5 * (getValue(grid, x + 1, y, z) - getValue(grid, x - 1, y, z));
     const gy = 0.5 * (getValue(grid, x, y + 1, z) - getValue(grid, x, y - 1, z));
     const gz = 0.5 * (getValue(grid, x, y, z + 1) - getValue(grid, x, y, z - 1));
-    return new THREE.Vector3(gx, gy, gz);
+    return [gx, gy, gz];
+}
+
+// Compute gradient at (x,y,z) using central differences with raw data arrays
+// Used in chunk processing functions
+function gradientAtRaw(data, sizeX, sizeY, sizeZ, x, y, z) {
+    const getVal = (px, py, pz) => {
+        if (px < 0 || py < 0 || pz < 0 || px >= sizeX || py >= sizeY || pz >= sizeZ) return 0;
+        return data[px + py * sizeX + pz * sizeX * sizeY];
+    };
+    const gx = 0.5 * (getVal(x + 1, y, z) - getVal(x - 1, y, z));
+    const gy = 0.5 * (getVal(x, y + 1, z) - getVal(x, y - 1, z));
+    const gz = 0.5 * (getVal(x, y, z + 1) - getVal(x, y, z - 1));
+    return [gx, gy, gz];
 }
 
 // Create a toroidal scalar field
@@ -117,7 +124,7 @@ export function marchingCubesChunk(params) {
                     const wz = cz * cellSize - (center ? halfZ : 0);
                     p[i] = [wx, wy, wz];
                     val[i] = data[cx + cy * sizeX + cz * sizeX * sizeY];
-                    g[i] = gradientAt(data, sizeX, sizeY, sizeZ, cx, cy, cz);
+                    g[i] = gradientAtRaw(data, sizeX, sizeY, sizeZ, cx, cy, cz);
                 }
 
                 // Cube index from bitpacking
@@ -243,7 +250,7 @@ export function marchingCubes33Chunk(params) {
                     const wz = cz * cellSize - (center ? halfZ : 0);
                     p[i] = [wx, wy, wz];
                     val[i] = data[cx + cy * sizeX + cz * sizeX * sizeY];
-                    grad[i] = gradientAt(data, sizeX, sizeY, sizeZ, cx, cy, cz);
+                    grad[i] = gradientAtRaw(data, sizeX, sizeY, sizeZ, cx, cy, cz);
                 }
 
                 // Build edge mask through bitpacking

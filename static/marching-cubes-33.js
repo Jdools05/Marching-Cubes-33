@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {edgeVertexIndices, edgeMasks, cornerOffset} from './marching-cubes-lookup.js';
-import {faces, connectFaceEdges, gradientAt} from "./marching-cubes-core";
+import {faces, connectFaceEdges, gradientAt} from "./marching-cubes-core.js";
 
 
 export function marchingCubes33(grid, isoLevel = 0.5, opts = {}) {
