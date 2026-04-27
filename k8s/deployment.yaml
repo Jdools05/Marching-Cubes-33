@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aoa-marching-cubes
+  namespace: default
+  labels:
+    app: aoa-marching-cubes
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aoa-marching-cubes
+  template:
+    metadata:
+      labels:
+        app: aoa-marching-cubes
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: web
+          image: jdools05/aoa-marching-cubes:latest
+          imagePullPolicy: Always
+          env:
+            - name: PORT
+              value: "5000"
+            - name: MRI_DATA_ROOT
+              value: /app/mri-data/dataset/Nifti
+            - name: WEB_CONCURRENCY
+              value: "1"
+            - name: WEB_TIMEOUT
+              value: "180"
+          ports:
+            - name: http
+              containerPort: 5000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aoa-marching-cubes
+  namespace: default
+  labels:
+    app: aoa-marching-cubes
+spec:
+  type: ClusterIP
+  selector:
+    app: aoa-marching-cubes
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: aoa-marching-cubes-ingress
+  namespace: default
+  labels:
+    app: aoa-marching-cubes
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.priority: "100"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: aoa-marching-cubes.jdools.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: aoa-marching-cubes
+                port:
+                  number: 80

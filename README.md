@@ -2,6 +2,8 @@
 
 A web application for 3D surface reconstruction using the Marching Cubes 33 algorithm, with support for MRI data visualization.
 
+Data Source: UNC Paired 3T-7T dataset
+- https://www.nature.com/articles/s41597-023-02400-y
 ## Requirements
 
 - Python 3.x

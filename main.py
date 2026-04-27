@@ -32,6 +32,10 @@ def tests_mc33_page():
     # serve MC33 correctness tests
     return app.send_static_file('tests-mc33-correctness.html')
 
+@app.route('/health')
+def health():
+    return jsonify(status='ok')
+
 @app.route('/api/file-options')
 def file_options():
     return jsonify(mri_reader.file_options())
@@ -39,10 +43,15 @@ def file_options():
 @app.route('/api/mri-data/<path:filename>')
 def mri_data(filename):
     data = mri_reader.mri_data(filename)
+    if data is None:
+        return jsonify(error='MRI data file not found'), 404
     # normalize data to 0-1
     data = data.astype(np.float32)
-    data -= data.min()
-    data /= data.max()
+    data_min = data.min()
+    data_max = data.max()
+    data -= data_min
+    if data_max > data_min:
+        data /= (data_max - data_min)
     # construct binary blob
     # header: [d0, d1, d2, dtype_code, padding...]
     dims = np.array(data.shape, dtype=np.int32).tobytes()
