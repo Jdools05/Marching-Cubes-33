@@ -1,6 +1,6 @@
 # Marching Cubes 3D Visualization
 
-A web application for 3D surface reconstruction using the Marching Cubes 33 algorithm, with support for MRI data visualization.
+A web application for 3D surface reconstruction using the your choice of Voxels, Marching Cubes, Marching Cubes 33 algorithms, with support for MRI data visualization and performance benchmarking.
 
 Data Source: UNC Paired 3T-7T dataset
 - https://www.nature.com/articles/s41597-023-02400-y
