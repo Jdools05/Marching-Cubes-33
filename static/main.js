@@ -10,7 +10,7 @@ import {
     setupThresholdControls,
     setParallelProcessing
 } from './mesh-builder.js';
-import {toroidalField} from "./marching-cubes-core.js";
+import {toroidalField, initWasm} from "./marching-cubes-core.js";
 // Initialize scene
 const {scene, camera, renderer, controls} = createScene();
 startAnimationLoop({scene, camera, renderer, controls});
@@ -92,6 +92,7 @@ parallelToggle?.addEventListener('change', () => {
 // Initial mesh creation with loading screen
 async function initialize() {
     showLoading('Initializing scene...', 0);
+    await initWasm().catch(err => console.warn('Blood Wasm init failed, using JS fallback:', err));
     await nextFrame();
     await rebuildMeshes();
     applyVisibility(meshes, checkboxes);

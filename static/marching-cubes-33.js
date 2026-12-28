@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {edgeVertexIndices, edgeMasks, cornerOffset} from './marching-cubes-lookup.js';
-import {faces, connectFaceEdges, gradientAt} from "./marching-cubes-core.js";
+import {faces, connectFaceEdges, gradientAt, isWasmReady, marchingCubes33Chunk} from "./marching-cubes-core.js";
 
 
 export function marchingCubes33(grid, isoLevel = 0.5, opts = {}) {
@@ -9,6 +9,25 @@ export function marchingCubes33(grid, isoLevel = 0.5, opts = {}) {
     const sizeX = grid.sizeX ?? grid.size;
     const sizeY = grid.sizeY ?? grid.size;
     const sizeZ = grid.sizeZ ?? grid.size;
+
+    if (isWasmReady()) {
+        const data = grid.data instanceof Float32Array ? grid.data : new Float32Array(grid.data);
+        const {positions, normals} = marchingCubes33Chunk({
+            data, sizeX, sizeY, sizeZ, isoLevel, cellSize, center, zStart: 0, zEnd: sizeZ - 1
+        });
+        const geom = new THREE.BufferGeometry();
+        if (positions.length === 0) {
+            geom.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(0), 3));
+            geom.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(0), 3));
+            return geom;
+        }
+        geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        geom.computeBoundingSphere();
+        geom.computeBoundingBox();
+        return geom;
+    }
+
     const halfX = (sizeX - 1) * 0.5 * cellSize;
     const halfY = (sizeY - 1) * 0.5 * cellSize;
     const halfZ = (sizeZ - 1) * 0.5 * cellSize;
@@ -192,6 +211,12 @@ export function marchingCubes33(grid, isoLevel = 0.5, opts = {}) {
 
 // Async version with progress callback
 export async function marchingCubes33Async(grid, isoLevel = 0.5, opts = {}, onProgress = null) {
+    if (isWasmReady()) {
+        const geom = marchingCubes33(grid, isoLevel, opts);
+        if (onProgress) onProgress(1);
+        return geom;
+    }
+
     const cellSize = opts.cellSize ?? 1;
     const center = opts.center ?? true;
     const sizeX = grid.sizeX ?? grid.size;

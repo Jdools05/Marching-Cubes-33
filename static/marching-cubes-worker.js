@@ -8,6 +8,11 @@ async function init() {
         marchingCubesChunk = core.marchingCubesChunk;
         marchingCubes33Chunk = core.marchingCubes33Chunk;
         countVoxelsChunk = core.countVoxelsChunk;
+        try {
+            await core.initWasm();
+        } catch (wasmErr) {
+            console.warn('Worker Blood Wasm init failed, falling back to JS:', wasmErr);
+        }
     } catch (e) {
         console.error('Worker failed to load modules:', e);
         self.postMessage({type: 'initError', error: e.message});

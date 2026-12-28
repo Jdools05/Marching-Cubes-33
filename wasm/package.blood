@@ -1,0 +1,17 @@
+Package {
+    name: "mc_wasm"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: [
+            "mc_count_voxels",
+            "mc_fill_voxels",
+            "mc_count_triangles",
+            "mc_fill_triangles",
+            "mc33_count_triangles",
+            "mc33_fill_triangles",
+        ]
+        common: Link {
+            ld_flags: ["--export-memory"]
+        }
+    }
+}

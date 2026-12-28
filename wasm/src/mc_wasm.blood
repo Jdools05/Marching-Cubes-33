@@ -1,0 +1,698 @@
+namespace mc_wasm
+
+@inline @overflow(wrap)
+priv fn read_val(data: std.ffi.Ptr<f32>, sx: i32, sy: i32, sz: i32, x: i32, y: i32, z: i32) -> f32 needs { std.Unsafe } {
+    if x < 0i32 || y < 0i32 || z < 0i32 || x >= sx || y >= sy || z >= sz {
+        return 0.0f32
+    }
+    let idx: u64 = (x + y * sx + z * sx * sy).to_u64()
+    std.ffi.Ptr.read_at(data, idx)
+}
+
+@inline @overflow(wrap)
+priv fn grad_at(
+    data: std.ffi.Ptr<f32>,
+    sx: i32,
+    sy: i32,
+    sz: i32,
+    stride_y: i32,
+    stride_z: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    interior: bool,
+) -> (f32, f32, f32) needs { std.Unsafe } {
+    if interior {
+        let base: u64 = (x + y * stride_y + z * stride_z).to_u64()
+        let sy_u: u64 = stride_y.to_u64()
+        let sz_u: u64 = stride_z.to_u64()
+        let gx = 0.5f32 * (std.ffi.Ptr.read_at(data, base + 1u64) - std.ffi.Ptr.read_at(data, base - 1u64))
+        let gy = 0.5f32 * (std.ffi.Ptr.read_at(data, base + sy_u) - std.ffi.Ptr.read_at(data, base - sy_u))
+        let gz = 0.5f32 * (std.ffi.Ptr.read_at(data, base + sz_u) - std.ffi.Ptr.read_at(data, base - sz_u))
+        return (gx, gy, gz)
+    }
+    let gx = 0.5f32 * (read_val(data, sx, sy, sz, x + 1i32, y, z) - read_val(data, sx, sy, sz, x - 1i32, y, z))
+    let gy = 0.5f32 * (read_val(data, sx, sy, sz, x, y + 1i32, z) - read_val(data, sx, sy, sz, x, y - 1i32, z))
+    let gz = 0.5f32 * (read_val(data, sx, sy, sz, x, y, z + 1i32) - read_val(data, sx, sy, sz, x, y, z - 1i32))
+    (gx, gy, gz)
+}
+
+@inline
+priv fn cube_index_from_vals(val: [f32; 8], iso: f32) -> u64 {
+    let idx: u64 = 0u64
+    if val[0] < iso { idx = idx | 1u64 }
+    if val[1] < iso { idx = idx | 2u64 }
+    if val[2] < iso { idx = idx | 4u64 }
+    if val[3] < iso { idx = idx | 8u64 }
+    if val[4] < iso { idx = idx | 16u64 }
+    if val[5] < iso { idx = idx | 32u64 }
+    if val[6] < iso { idx = idx | 64u64 }
+    if val[7] < iso { idx = idx | 128u64 }
+    idx
+}
+
+@inline
+priv fn write_tri(
+    out_pos: std.ffi.MutPtr<f32>,
+    out_norm: std.ffi.MutPtr<f32>,
+    offset: u64,
+    vx: [f32; 12],
+    vy: [f32; 12],
+    vz: [f32; 12],
+    nx: [f32; 12],
+    ny: [f32; 12],
+    nz: [f32; 12],
+    e0: u64,
+    e1: u64,
+    e2: u64,
+) needs { std.Unsafe } {
+    std.ffi.MutPtr.write_at(out_pos, offset, vx[e0])
+    std.ffi.MutPtr.write_at(out_pos, offset + 1u64, vy[e0])
+    std.ffi.MutPtr.write_at(out_pos, offset + 2u64, vz[e0])
+    std.ffi.MutPtr.write_at(out_pos, offset + 3u64, vx[e1])
+    std.ffi.MutPtr.write_at(out_pos, offset + 4u64, vy[e1])
+    std.ffi.MutPtr.write_at(out_pos, offset + 5u64, vz[e1])
+    std.ffi.MutPtr.write_at(out_pos, offset + 6u64, vx[e2])
+    std.ffi.MutPtr.write_at(out_pos, offset + 7u64, vy[e2])
+    std.ffi.MutPtr.write_at(out_pos, offset + 8u64, vz[e2])
+
+    std.ffi.MutPtr.write_at(out_norm, offset, nx[e0])
+    std.ffi.MutPtr.write_at(out_norm, offset + 1u64, ny[e0])
+    std.ffi.MutPtr.write_at(out_norm, offset + 2u64, nz[e0])
+    std.ffi.MutPtr.write_at(out_norm, offset + 3u64, nx[e1])
+    std.ffi.MutPtr.write_at(out_norm, offset + 4u64, ny[e1])
+    std.ffi.MutPtr.write_at(out_norm, offset + 5u64, nz[e1])
+    std.ffi.MutPtr.write_at(out_norm, offset + 6u64, nx[e2])
+    std.ffi.MutPtr.write_at(out_norm, offset + 7u64, ny[e2])
+    std.ffi.MutPtr.write_at(out_norm, offset + 8u64, nz[e2])
+}
+
+@inline @overflow(wrap)
+priv fn load_cell_vals(
+    data: std.ffi.Ptr<f32>,
+    stride_y: i32,
+    stride_z: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> [f32; 8] needs { std.Unsafe } {
+    let base: u64 = (x + y * stride_y + z * stride_z).to_u64()
+    let sy_u: u64 = stride_y.to_u64()
+    let sz_u: u64 = stride_z.to_u64()
+    let base_y = base + sy_u
+    let base_z = base + sz_u
+    let base_yz = base_y + sz_u
+    [
+        std.ffi.Ptr.read_at(data, base),
+        std.ffi.Ptr.read_at(data, base + 1u64),
+        std.ffi.Ptr.read_at(data, base_y),
+        std.ffi.Ptr.read_at(data, base_y + 1u64),
+        std.ffi.Ptr.read_at(data, base_z),
+        std.ffi.Ptr.read_at(data, base_z + 1u64),
+        std.ffi.Ptr.read_at(data, base_yz),
+        std.ffi.Ptr.read_at(data, base_yz + 1u64),
+    ]
+}
+
+@inline
+priv fn interpolate_edges(
+    data: std.ffi.Ptr<f32>,
+    sx: i32,
+    sy: i32,
+    sz: i32,
+    stride_y: i32,
+    stride_z: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    val: [f32; 8],
+    iso: f32,
+    cell_size: f32,
+    ox: f32,
+    oy: f32,
+    oz: f32,
+    mask: u16,
+    mut vx: [f32; 12],
+    mut vy: [f32; 12],
+    mut vz: [f32; 12],
+    mut nx: [f32; 12],
+    mut ny: [f32; 12],
+    mut nz: [f32; 12],
+) needs { std.Unsafe } {
+    let interior = x > 0i32 && y > 0i32 && z > 0i32 && x < (sx - 2i32) && y < (sy - 2i32) && z < (sz - 2i32)
+    let px: [f32; 8] = [0.0f32; 8]
+    let py: [f32; 8] = [0.0f32; 8]
+    let pz: [f32; 8] = [0.0f32; 8]
+    let gx: [f32; 8] = [0.0f32; 8]
+    let gy: [f32; 8] = [0.0f32; 8]
+    let gz: [f32; 8] = [0.0f32; 8]
+
+    for i in 0u64..8u64 {
+        let cx = x + CORNER_DX[i]
+        let cy = y + CORNER_DY[i]
+        let cz = z + CORNER_DZ[i]
+        px[i] = cx.to_f32() * cell_size - ox
+        py[i] = cy.to_f32() * cell_size - oy
+        pz[i] = cz.to_f32() * cell_size - oz
+        let g = grad_at(data, sx, sy, sz, stride_y, stride_z, cx, cy, cz, interior)
+        gx[i] = g.0
+        gy[i] = g.1
+        gz[i] = g.2
+    }
+
+    let mask_u: u64 = mask.to_u64()
+    for e in 0u64..12u64 {
+        if (mask_u & (1u64 << e)) != 0u64 {
+            let a = EDGE_V0[e].to_u64()
+            let b = EDGE_V1[e].to_u64()
+            let va = val[a]
+            let vb = val[b]
+            let mu = (iso - va) / (vb - va)
+            vx[e] = px[a] + mu * (px[b] - px[a])
+            vy[e] = py[a] + mu * (py[b] - py[a])
+            vz[e] = pz[a] + mu * (pz[b] - pz[a])
+
+            let nnx = -(gx[a] + mu * (gx[b] - gx[a]))
+            let nny = -(gy[a] + mu * (gy[b] - gy[a]))
+            let nnz = -(gz[a] + mu * (gz[b] - gz[a]))
+            let len = std.f32.sqrt(nnx * nnx + nny * nny + nnz * nnz)
+            if len > 0.0f32 {
+                let inv = 1.0f32 / len
+                nx[e] = nnx * inv
+                ny[e] = nny * inv
+                nz[e] = nnz * inv
+            } else {
+                nx[e] = 0.0f32
+                ny[e] = 0.0f32
+                nz[e] = 0.0f32
+            }
+        }
+    }
+}
+
+@inline
+priv fn add_adj(mut n0: [u8; 12], mut n1: [u8; 12], mut deg: [u8; 12], e0: u8, e1: u8) {
+    let i0 = e0.to_u64()
+    let d0 = deg[i0]
+    if d0 == 0u8 {
+        n0[i0] = e1
+        deg[i0] = 1u8
+    } else if d0 == 1u8 {
+        n1[i0] = e1
+        deg[i0] = 2u8
+    }
+    let i1 = e1.to_u64()
+    let d1 = deg[i1]
+    if d1 == 0u8 {
+        n0[i1] = e0
+        deg[i1] = 1u8
+    } else if d1 == 1u8 {
+        n1[i1] = e0
+        deg[i1] = 2u8
+    }
+}
+
+@inline
+priv fn build_mc33_adj(
+    mask: u16,
+    val: [f32; 8],
+    iso: f32,
+    mut n0: [u8; 12],
+    mut n1: [u8; 12],
+    mut deg: [u8; 12],
+) {
+    let mask_u: u64 = mask.to_u64()
+    for f in 0u64..6u64 {
+        let fb = f * 4u64
+        let e0 = FACE_EDGES[fb]
+        let e1 = FACE_EDGES[fb + 1u64]
+        let e2 = FACE_EDGES[fb + 2u64]
+        let e3 = FACE_EDGES[fb + 3u64]
+
+        let p0 = (mask_u & (1u64 << e0.to_u64())) != 0u64
+        let p1 = (mask_u & (1u64 << e1.to_u64())) != 0u64
+        let p2 = (mask_u & (1u64 << e2.to_u64())) != 0u64
+        let p3 = (mask_u & (1u64 << e3.to_u64())) != 0u64
+
+        let count: u8 = 0u8
+        let first: u8 = 0u8
+        let second: u8 = 0u8
+        if p0 {
+            if count == 0u8 { first = e0 } else { second = e0 }
+            count = count + 1u8
+        }
+        if p1 {
+            if count == 0u8 { first = e1 } else { second = e1 }
+            count = count + 1u8
+        }
+        if p2 {
+            if count == 0u8 { first = e2 } else { second = e2 }
+            count = count + 1u8
+        }
+        if p3 {
+            if count == 0u8 { first = e3 } else { second = e3 }
+            count = count + 1u8
+        }
+
+        if count == 2u8 {
+            add_adj(mut n0, mut n1, mut deg, first, second)
+        } else if count == 4u8 {
+            let v0 = FACE_VERTS[fb].to_u64()
+            let v1 = FACE_VERTS[fb + 1u64].to_u64()
+            let v2 = FACE_VERTS[fb + 2u64].to_u64()
+            let v3 = FACE_VERTS[fb + 3u64].to_u64()
+            let f00 = val[v0] - iso
+            let f10 = val[v1] - iso
+            let f01 = val[v2] - iso
+            let f11 = val[v3] - iso
+            let decider = f00 * f11 - f10 * f01
+            if decider >= 0.0f32 {
+                add_adj(mut n0, mut n1, mut deg, e0, e1)
+                add_adj(mut n0, mut n1, mut deg, e2, e3)
+            } else {
+                add_adj(mut n0, mut n1, mut deg, e1, e2)
+                add_adj(mut n0, mut n1, mut deg, e3, e0)
+            }
+        }
+    }
+}
+
+// ---------- Exported Voxel Counting Kernels ----------
+
+@overflow(wrap)
+@export("mc_count_voxels")
+pub fn mc_count_voxels(
+    data: std.ffi.Ptr<f32>,
+    sx: i32,
+    sy: i32,
+    sz: i32,
+    threshold: f32,
+    z_start: i32,
+    z_end: i32,
+    out_slices: std.ffi.MutPtr<u32>,
+) -> u32 {
+    provide { std.Unsafe } {
+        let z_hi = if z_end < sz { z_end } else { sz }
+        let stride_z: u64 = (sx * sy).to_u64()
+        let count: u32 = 0u32
+        let z: i32 = z_start
+        while z < z_hi {
+            let slice_base: u64 = z.to_u64() * stride_z
+            let slice_count: u32 = 0u32
+            let i: u64 = 0u64
+            while i < stride_z {
+                if std.ffi.Ptr.read_at(data, slice_base + i) >= threshold {
+                    slice_count = slice_count + 1u32
+                }
+                i = i + 1u64
+            }
+            std.ffi.MutPtr.write_at(out_slices, (z - z_start).to_u64(), slice_count)
+            count = count + slice_count
+            z = z + 1i32
+        }
+        count
+    }
+}
+
+@overflow(wrap)
+@export("mc_fill_voxels")
+pub fn mc_fill_voxels(
+    data: std.ffi.Ptr<f32>,
+    sx: i32,
+    sy: i32,
+    sz: i32,
+    threshold: f32,
+    z_start: i32,
+    z_end: i32,
+    out_coords: std.ffi.MutPtr<i32>,
+) -> u32 {
+    provide { std.Unsafe } {
+        let z_hi = if z_end < sz { z_end } else { sz }
+        let stride_z: u64 = (sx * sy).to_u64()
+        let write_idx: u64 = 0u64
+        let count: u32 = 0u32
+        let z: i32 = z_start
+        while z < z_hi {
+            let slice_base: u64 = z.to_u64() * stride_z
+            let y: i32 = 0i32
+            while y < sy {
+                let row_base: u64 = slice_base + (y * sx).to_u64()
+                let x: i32 = 0i32
+                while x < sx {
+                    if std.ffi.Ptr.read_at(data, row_base + x.to_u64()) >= threshold {
+                        std.ffi.MutPtr.write_at(out_coords, write_idx, x)
+                        std.ffi.MutPtr.write_at(out_coords, write_idx + 1u64, y)
+                        std.ffi.MutPtr.write_at(out_coords, write_idx + 2u64, z)
+                        write_idx = write_idx + 3u64
+                        count = count + 1u32
+                    }
+                    x = x + 1i32
+                }
+                y = y + 1i32
+            }
+            z = z + 1i32
+        }
+        count
+    }
+}
+
+// ---------- Exported Marching Cubes Kernels ----------
+
+@overflow(wrap)
+@export("mc_count_triangles")
+pub fn mc_count_triangles(
+    data: std.ffi.Ptr<f32>,
+    sx: i32,
+    sy: i32,
+    sz: i32,
+    iso: f32,
+    z_start: i32,
+    z_end: i32,
+    out_slices: std.ffi.MutPtr<u32>,
+) -> u32 {
+    provide { std.Unsafe } {
+        let z_lim = sz - 1i32
+        let z_hi = if z_end < z_lim { z_end } else { z_lim }
+        let y_lim = sy - 1i32
+        let x_lim = sx - 1i32
+        let stride_y = sx
+        let stride_z = sx * sy
+        let total: u32 = 0u32
+
+        let z: i32 = z_start
+        while z < z_hi {
+            let slice_total: u32 = 0u32
+            let y: i32 = 0i32
+            while y < y_lim {
+                let x: i32 = 0i32
+                while x < x_lim {
+                    let val = load_cell_vals(data, stride_y, stride_z, x, y, z)
+                    let ci = cube_index_from_vals(val, iso) & 255u64
+                    slice_total = slice_total + TRI_COUNTS[ci].to_u32()
+                    x = x + 1i32
+                }
+                y = y + 1i32
+            }
+            std.ffi.MutPtr.write_at(out_slices, (z - z_start).to_u64(), slice_total)
+            total = total + slice_total
+            z = z + 1i32
+        }
+        total
+    }
+}
+
+@overflow(wrap)
+@export("mc_fill_triangles")
+pub fn mc_fill_triangles(
+    data: std.ffi.Ptr<f32>,
+    sx: i32,
+    sy: i32,
+    sz: i32,
+    iso: f32,
+    cell_size: f32,
+    center: u32,
+    z_start: i32,
+    z_end: i32,
+    out_pos: std.ffi.MutPtr<f32>,
+    out_norm: std.ffi.MutPtr<f32>,
+) -> u32 {
+    provide { std.Unsafe } {
+        let z_lim = sz - 1i32
+        let z_hi = if z_end < z_lim { z_end } else { z_lim }
+        let y_lim = sy - 1i32
+        let x_lim = sx - 1i32
+        let stride_y = sx
+        let stride_z = sx * sy
+
+        let ox: f32 = if center != 0u32 { (sx - 1i32).to_f32() * 0.5f32 * cell_size } else { 0.0f32 }
+        let oy: f32 = if center != 0u32 { (sy - 1i32).to_f32() * 0.5f32 * cell_size } else { 0.0f32 }
+        let oz: f32 = if center != 0u32 { (sz - 1i32).to_f32() * 0.5f32 * cell_size } else { 0.0f32 }
+
+        let vx: [f32; 12] = [0.0f32; 12]
+        let vy: [f32; 12] = [0.0f32; 12]
+        let vz: [f32; 12] = [0.0f32; 12]
+        let nx: [f32; 12] = [0.0f32; 12]
+        let ny: [f32; 12] = [0.0f32; 12]
+        let nz: [f32; 12] = [0.0f32; 12]
+
+        let tris: u32 = 0u32
+        let write_off: u64 = 0u64
+
+        let z: i32 = z_start
+        while z < z_hi {
+            let y: i32 = 0i32
+            while y < y_lim {
+                let x: i32 = 0i32
+                while x < x_lim {
+                    let val = load_cell_vals(data, stride_y, stride_z, x, y, z)
+                    let ci = cube_index_from_vals(val, iso)
+                    let mask = EDGE_MASKS[ci]
+                    if mask != 0u16 {
+                        let tc = TRI_COUNTS[ci].to_u64()
+                        if tc > 0u64 {
+                            interpolate_edges(
+                                data, sx, sy, sz, stride_y, stride_z, x, y, z,
+                                val, iso, cell_size, ox, oy, oz, mask,
+                                mut vx, mut vy, mut vz, mut nx, mut ny, mut nz,
+                            )
+                            let tbase = ci * 12u64
+                            for t in 0u64..tc {
+                                let eb = tbase + t * 3u64
+                                let e0 = TRI_TABLE[eb].to_u64()
+                                let e1 = TRI_TABLE[eb + 1u64].to_u64()
+                                let e2 = TRI_TABLE[eb + 2u64].to_u64()
+                                write_tri(out_pos, out_norm, write_off, vx, vy, vz, nx, ny, nz, e0, e1, e2)
+                                write_off = write_off + 9u64
+                                tris = tris + 1u32
+                            }
+                        }
+                    }
+                    x = x + 1i32
+                }
+                y = y + 1i32
+            }
+            z = z + 1i32
+        }
+        tris
+    }
+}
+
+// ---------- Exported Marching Cubes 33 Kernels ----------
+
+@overflow(wrap)
+@export("mc33_count_triangles")
+pub fn mc33_count_triangles(
+    data: std.ffi.Ptr<f32>,
+    sx: i32,
+    sy: i32,
+    sz: i32,
+    iso: f32,
+    z_start: i32,
+    z_end: i32,
+    out_slices: std.ffi.MutPtr<u32>,
+) -> u32 {
+    provide { std.Unsafe } {
+        let z_lim = sz - 1i32
+        let z_hi = if z_end < z_lim { z_end } else { z_lim }
+        let y_lim = sy - 1i32
+        let x_lim = sx - 1i32
+        let stride_y = sx
+        let stride_z = sx * sy
+        let total: u32 = 0u32
+
+        let z: i32 = z_start
+        while z < z_hi {
+            let slice_total: u32 = 0u32
+            let y: i32 = 0i32
+            while y < y_lim {
+                let x: i32 = 0i32
+                while x < x_lim {
+                    let val = load_cell_vals(data, stride_y, stride_z, x, y, z)
+                    let ci = cube_index_from_vals(val, iso) & 255u64
+                    if MC33_AMBIGUOUS[ci] == 0u8 {
+                        slice_total = slice_total + TRI_COUNTS[ci].to_u32()
+                    } else {
+                        let mask = EDGE_MASKS[ci]
+                        let n0: [u8; 12] = [0u8; 12]
+                        let n1: [u8; 12] = [0u8; 12]
+                        let deg: [u8; 12] = [0u8; 12]
+                        build_mc33_adj(mask, val, iso, mut n0, mut n1, mut deg)
+
+                        let visited: [u8; 12] = [0u8; 12]
+                        let mask_u: u64 = mask.to_u64()
+                        for e in 0u64..12u64 {
+                            if (mask_u & (1u64 << e)) != 0u64 && visited[e] == 0u8 && deg[e] > 0u8 {
+                                let start = e.to_u8()
+                                let prev: u8 = 255u8
+                                let curr: u8 = start
+                                let len: u32 = 0u32
+                                loop {
+                                    let cu = curr.to_u64()
+                                    visited[cu] = 1u8
+                                    len = len + 1u32
+                                    let d = deg[cu]
+                                    if d == 0u8 { break }
+                                    let a0 = n0[cu]
+                                    let a1 = n1[cu]
+                                    let next = if a0 == prev {
+                                        if d < 2u8 { break }
+                                        a1
+                                    } else {
+                                        a0
+                                    }
+                                    prev = curr
+                                    curr = next
+                                    if curr == start { break }
+                                    if len >= 24u32 { break }
+                                }
+                                if len >= 3u32 {
+                                    slice_total = slice_total + (len - 2u32)
+                                }
+                            }
+                        }
+                    }
+                    x = x + 1i32
+                }
+                y = y + 1i32
+            }
+            std.ffi.MutPtr.write_at(out_slices, (z - z_start).to_u64(), slice_total)
+            total = total + slice_total
+            z = z + 1i32
+        }
+        total
+    }
+}
+
+@overflow(wrap)
+@export("mc33_fill_triangles")
+pub fn mc33_fill_triangles(
+    data: std.ffi.Ptr<f32>,
+    sx: i32,
+    sy: i32,
+    sz: i32,
+    iso: f32,
+    cell_size: f32,
+    center: u32,
+    z_start: i32,
+    z_end: i32,
+    out_pos: std.ffi.MutPtr<f32>,
+    out_norm: std.ffi.MutPtr<f32>,
+) -> u32 {
+    provide { std.Unsafe } {
+        let z_lim = sz - 1i32
+        let z_hi = if z_end < z_lim { z_end } else { z_lim }
+        let y_lim = sy - 1i32
+        let x_lim = sx - 1i32
+        let stride_y = sx
+        let stride_z = sx * sy
+
+        let ox: f32 = if center != 0u32 { (sx - 1i32).to_f32() * 0.5f32 * cell_size } else { 0.0f32 }
+        let oy: f32 = if center != 0u32 { (sy - 1i32).to_f32() * 0.5f32 * cell_size } else { 0.0f32 }
+        let oz: f32 = if center != 0u32 { (sz - 1i32).to_f32() * 0.5f32 * cell_size } else { 0.0f32 }
+
+        let vx: [f32; 12] = [0.0f32; 12]
+        let vy: [f32; 12] = [0.0f32; 12]
+        let vz: [f32; 12] = [0.0f32; 12]
+        let nx: [f32; 12] = [0.0f32; 12]
+        let ny: [f32; 12] = [0.0f32; 12]
+        let nz: [f32; 12] = [0.0f32; 12]
+        let loop_edges: [u64; 24] = [0u64; 24]
+
+        let tris: u32 = 0u32
+        let write_off: u64 = 0u64
+
+        let z: i32 = z_start
+        while z < z_hi {
+            let y: i32 = 0i32
+            while y < y_lim {
+                let x: i32 = 0i32
+                while x < x_lim {
+                    let val = load_cell_vals(data, stride_y, stride_z, x, y, z)
+                    let ci = cube_index_from_vals(val, iso)
+                    let mask = EDGE_MASKS[ci]
+                    if mask != 0u16 {
+                        interpolate_edges(
+                            data, sx, sy, sz, stride_y, stride_z, x, y, z,
+                            val, iso, cell_size, ox, oy, oz, mask,
+                            mut vx, mut vy, mut vz, mut nx, mut ny, mut nz,
+                        )
+                        let n0: [u8; 12] = [0u8; 12]
+                        let n1: [u8; 12] = [0u8; 12]
+                        let deg: [u8; 12] = [0u8; 12]
+                        build_mc33_adj(mask, val, iso, mut n0, mut n1, mut deg)
+
+                        let visited: [u8; 12] = [0u8; 12]
+                        let mask_u: u64 = mask.to_u64()
+                        for e in 0u64..12u64 {
+                            if (mask_u & (1u64 << e)) != 0u64 && visited[e] == 0u8 && deg[e] > 0u8 {
+                                let start = e.to_u8()
+                                let prev: u8 = 255u8
+                                let curr: u8 = start
+                                let len: u64 = 0u64
+                                loop {
+                                    let cu = curr.to_u64()
+                                    visited[cu] = 1u8
+                                    loop_edges[len] = cu
+                                    len = len + 1u64
+                                    let d = deg[cu]
+                                    if d == 0u8 { break }
+                                    let a0 = n0[cu]
+                                    let a1 = n1[cu]
+                                    let next = if a0 == prev {
+                                        if d < 2u8 { break }
+                                        a1
+                                    } else {
+                                        a0
+                                    }
+                                    prev = curr
+                                    curr = next
+                                    if curr == start { break }
+                                    if len >= 24u64 { break }
+                                }
+                                if len >= 3u64 {
+                                    let ea = loop_edges[0]
+                                    let ax = vx[ea]
+                                    let ay = vy[ea]
+                                    let az = vz[ea]
+                                    let nax = nx[ea]
+                                    let nay = ny[ea]
+                                    let naz = nz[ea]
+                                    let i: u64 = 1u64
+                                    while i + 1u64 < len {
+                                        let eb = loop_edges[i]
+                                        let ec = loop_edges[i + 1u64]
+                                        let e1x = vx[eb] - ax
+                                        let e1y = vy[eb] - ay
+                                        let e1z = vz[eb] - az
+                                        let e2x = vx[ec] - ax
+                                        let e2y = vy[ec] - ay
+                                        let e2z = vz[ec] - az
+                                        let crx = e1y * e2z - e1z * e2y
+                                        let cry = e1z * e2x - e1x * e2z
+                                        let crz = e1x * e2y - e1y * e2x
+                                        let gx = nax + nx[eb] + nx[ec]
+                                        let gy = nay + ny[eb] + ny[ec]
+                                        let gz = naz + nz[eb] + nz[ec]
+                                        let dot = crx * gx + cry * gy + crz * gz
+                                        if dot < 0.0f32 {
+                                            write_tri(out_pos, out_norm, write_off, vx, vy, vz, nx, ny, nz, ea, ec, eb)
+                                        } else {
+                                            write_tri(out_pos, out_norm, write_off, vx, vy, vz, nx, ny, nz, ea, eb, ec)
+                                        }
+                                        write_off = write_off + 9u64
+                                        tris = tris + 1u32
+                                        i = i + 1u64
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    x = x + 1i32
+                }
+                y = y + 1i32
+            }
+            z = z + 1i32
+        }
+        tris
+    }
+}
