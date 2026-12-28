@@ -1,4 +1,14 @@
 import {edgeVertexIndices, edgeMasks, triangleTable} from './marching-cubes-lookup.js';
+import {
+    initWasm,
+    isWasmReady,
+    getWasmMemoryBytes,
+    marchingCubesChunk as marchingCubesChunkWasm,
+    marchingCubes33Chunk as marchingCubes33ChunkWasm,
+    countVoxelsChunk as countVoxelsChunkWasm
+} from './marching-cubes-wasm.js';
+
+export {initWasm, isWasmReady, getWasmMemoryBytes};
 
 // Corner offsets using lookup file's bit layout:
 // i: 0..7, x = (i & 1), y = (i & 2) >> 1, z = (i & 4) >> 2
@@ -91,9 +101,9 @@ function normalize(v) {
     return v;
 }
 
-// Marching Cubes algorithm - processes a chunk of Z slices
+// Marching Cubes algorithm - processes a chunk of Z slices (pure JS reference)
 // params: { data, sizeX, sizeY, sizeZ, isoLevel, cellSize, center, zStart, zEnd }
-export function marchingCubesChunk(params) {
+export function marchingCubesChunkJS(params) {
     const {data, sizeX, sizeY, sizeZ, isoLevel, cellSize, center, zStart, zEnd} = params;
 
     const halfX = (sizeX - 1) * 0.5 * cellSize;
@@ -219,8 +229,8 @@ export function connectFaceEdges(face, maskBits, valsMinusIso) {
     return connections;
 }
 
-// MC33 process a chunk of Z slices
-export function marchingCubes33Chunk(params) {
+// MC33 process a chunk of Z slices (pure JS reference)
+export function marchingCubes33ChunkJS(params) {
     const {data, sizeX, sizeY, sizeZ, isoLevel, cellSize, center, zStart, zEnd} = params;
 
     const halfX = (sizeX - 1) * 0.5 * cellSize;
@@ -373,9 +383,9 @@ export function marchingCubes33Chunk(params) {
     };
 }
 
-// Count active voxels above threshold in a chunk of Z slices
+// Count active voxels above threshold in a chunk of Z slices (pure JS reference)
 // params: { data, sizeX, sizeY, sizeZ, threshold, zStart, zEnd }
-export function countVoxelsChunk(params) {
+export function countVoxelsChunkJS(params) {
     const {data, sizeX, sizeY, sizeZ, threshold, zStart, zEnd} = params;
 
     const activeVoxels = [];
@@ -395,5 +405,21 @@ export function countVoxelsChunk(params) {
     return {
         activeVoxels: new Int32Array(activeVoxels)
     };
+}
+
+// Public dispatchers: use Blood WebAssembly when initialized, otherwise pure JS fallback.
+export function marchingCubesChunk(params) {
+    if (isWasmReady()) return marchingCubesChunkWasm(params);
+    return marchingCubesChunkJS(params);
+}
+
+export function marchingCubes33Chunk(params) {
+    if (isWasmReady()) return marchingCubes33ChunkWasm(params);
+    return marchingCubes33ChunkJS(params);
+}
+
+export function countVoxelsChunk(params) {
+    if (isWasmReady()) return countVoxelsChunkWasm(params);
+    return countVoxelsChunkJS(params);
 }
 

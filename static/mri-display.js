@@ -10,7 +10,7 @@ import {
     setupThresholdControls,
     setupVisibilityToggles
 } from './mesh-builder.js';
-import {toroidalField} from "./marching-cubes-core.js";
+import {toroidalField, initWasm} from "./marching-cubes-core.js";
 
 // Initialize scene
 const {scene, camera, renderer, controls} = createScene();
@@ -235,6 +235,7 @@ document.getElementById('file-select').addEventListener('change', (e) => {
 // Initial mesh creation with loading screen
 async function initialize() {
     showLoading('Initializing scene...', 0);
+    await initWasm().catch(err => console.warn('Blood Wasm init failed, using JS fallback:', err));
     await nextFrame();
     await rebuildMeshes();
     applyVisibility(meshes, checkboxes);

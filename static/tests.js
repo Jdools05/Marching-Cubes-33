@@ -1,4 +1,4 @@
-import {marchingCubesChunk, marchingCubes33Chunk, countVoxelsChunk} from './marching-cubes-core.js';
+import {marchingCubesChunk, marchingCubes33Chunk, countVoxelsChunk, initWasm, isWasmReady} from './marching-cubes-core.js';
 import {
     marchingCubesParallel,
     marchingCubes33Parallel,
@@ -563,7 +563,14 @@ async function runBenchmarks() {
     const totalTests = testSizes.length * 6;
     let completedTests = 0;
 
-    updateStatus('Starting benchmark...');
+    updateStatus('Initializing Blood WebAssembly module...');
+    try {
+        await initWasm();
+        updateStatus(`Blood WebAssembly ready (${isWasmReady() ? 'active' : 'fallback'}). Starting benchmark...`);
+    } catch (err) {
+        console.warn('Blood Wasm init failed, benchmarking JS fallback:', err);
+        updateStatus('Wasm unavailable; running JS fallback benchmarks...');
+    }
 
     // Run Voxel Counting benchmarks first
     updateStatus('=== Voxel Counting Benchmarks ===');

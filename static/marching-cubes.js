@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {edgeVertexIndices, edgeMasks, triangleTable} from './marching-cubes-lookup.js';
 import {cornerOffset} from "./marching-cubes-lookup.js";
-import {gradientAt} from "./marching-cubes-core.js";
+import {gradientAt, isWasmReady, marchingCubesChunk} from "./marching-cubes-core.js";
 
 // Run the Marching Cubes algorithm on the given grid sequentially
 export function marchingCubes(grid, isoLevel = 0.5, opts = {}) {
@@ -10,6 +10,17 @@ export function marchingCubes(grid, isoLevel = 0.5, opts = {}) {
     const sizeX = grid.sizeX ?? grid.size;
     const sizeY = grid.sizeY ?? grid.size;
     const sizeZ = grid.sizeZ ?? grid.size;
+
+    const geom = new THREE.BufferGeometry();
+
+    if (isWasmReady()) {
+        const data = grid.data instanceof Float32Array ? grid.data : new Float32Array(grid.data);
+        const {positions, normals} = marchingCubesChunk({
+            data, sizeX, sizeY, sizeZ, isoLevel, cellSize, center, zStart: 0, zEnd: sizeZ - 1
+        });
+        return finalizeGeometryTyped(geom, positions, normals);
+    }
+
     const halfX = (sizeX - 1) * 0.5 * cellSize;
     const halfY = (sizeY - 1) * 0.5 * cellSize;
     const halfZ = (sizeZ - 1) * 0.5 * cellSize;
@@ -22,8 +33,6 @@ export function marchingCubes(grid, isoLevel = 0.5, opts = {}) {
     const val = new Array(8);
     const vertList = new Array(12);
     const normList = new Array(12);
-
-    const geom = new THREE.BufferGeometry();
 
     // Iterate over each cell in the grid
     for (let z = 0; z < sizeZ - 1; z++) {
@@ -39,6 +48,12 @@ export function marchingCubes(grid, isoLevel = 0.5, opts = {}) {
 
 // Async version of marching cubes with progress callback
 export async function marchingCubesAsync(grid, isoLevel = 0.5, opts = {}, onProgress = null) {
+    if (isWasmReady()) {
+        const geom = marchingCubes(grid, isoLevel, opts);
+        if (onProgress) onProgress(1);
+        return geom;
+    }
+
     const cellSize = opts.cellSize ?? 1;
     const center = opts.center ?? true;
     const sizeX = grid.sizeX ?? grid.size;
@@ -165,19 +180,22 @@ function processCell(grid, x, y, z, isoLevel, cellSize, center, halfX, halfY, ha
     }
 }
 
-// Finalize geometry by setting attributes and computing bounds
-function finalizeGeometry(geom, positions, normals) {
-    // Handle empty geometry
+// Finalize geometry from typed arrays (Wasm zero-copy path)
+function finalizeGeometryTyped(geom, positions, normals) {
     if (positions.length === 0) {
         geom.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(0), 3));
         geom.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(0), 3));
         return geom;
     }
 
-    // Set attributes
-    geom.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(positions), 3));
-    geom.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(normals), 3));
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geom.computeBoundingSphere();
     geom.computeBoundingBox();
     return geom;
+}
+
+// Finalize geometry by setting attributes and computing bounds
+function finalizeGeometry(geom, positions, normals) {
+    return finalizeGeometryTyped(geom, new Float32Array(positions), new Float32Array(normals));
 }

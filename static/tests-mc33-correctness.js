@@ -1,4 +1,4 @@
-import {marchingCubes33Chunk, marchingCubesChunk} from './marching-cubes-core.js';
+import {marchingCubes33Chunk, marchingCubesChunk, initWasm, isWasmReady} from './marching-cubes-core.js';
 import {edgeMasks, triangleTable} from './marching-cubes-lookup.js';
 
 // List of all the MC33 base test cases
@@ -779,7 +779,13 @@ async function runTests() {
     runButton.disabled = true;
 
     clearResults();
-    updateStatus('Running MC33 correctness tests...');
+    updateStatus('Initializing Blood WebAssembly module...');
+    try {
+        await initWasm();
+    } catch (err) {
+        console.warn('Blood Wasm init failed, running MC33 tests on JS fallback:', err);
+    }
+    updateStatus(`Running MC33 correctness tests (${isWasmReady() ? 'Blood Wasm' : 'JS fallback'})...`);
 
     const runner = new MC33TestRunner();
 

@@ -1,3 +1,5 @@
+import {isWasmReady, countVoxelsChunk} from './marching-cubes-core.js';
+
 // Create a cubic grid of given size and initial value
 export function createGrid(size = 8, initialValue = 0) {
     const total = size * size * size;
@@ -80,6 +82,46 @@ export async function makeVoxelMeshAsync(THREE, grid, opts = {}, onProgress = nu
 
     const geometry = new THREE.BoxGeometry(cellSize, cellSize, cellSize);
     const material = new THREE.MeshStandardMaterial({color});
+
+    // Fast Blood Wasm path for voxel counting
+    if (isWasmReady()) {
+        const activeVoxels = countVoxelsChunk({
+            data: data instanceof Float32Array ? data : new Float32Array(data),
+            sizeX,
+            sizeY,
+            sizeZ,
+            threshold,
+            zStart: 0,
+            zEnd: sizeZ
+        }).activeVoxels;
+        const count = activeVoxels.length / 3;
+        const mesh = new THREE.InstancedMesh(geometry, material, Math.max(count, 1));
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        const dummy = new THREE.Object3D();
+        const halfX = (sizeX - 1) * 0.5 * cellSize;
+        const halfY = (sizeY - 1) * 0.5 * cellSize;
+        const halfZ = (sizeZ - 1) * 0.5 * cellSize;
+        for (let i = 0; i < count; i++) {
+            dummy.position.set(
+                activeVoxels[i * 3] * cellSize - halfX,
+                activeVoxels[i * 3 + 1] * cellSize - halfY,
+                activeVoxels[i * 3 + 2] * cellSize - halfZ
+            );
+            dummy.rotation.set(0, 0, 0);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(i, dummy.matrix);
+        }
+        if (count === 0) {
+            dummy.position.set(0, -1000, 0);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(0, dummy.matrix);
+        }
+        if (onProgress) onProgress(1);
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        return mesh;
+    }
 
     // Count active voxels first
     let count = 0;

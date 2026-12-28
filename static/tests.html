@@ -369,7 +369,8 @@
     <div class="info-box">
         <strong>Test Configuration:</strong> Grid sizes from 2×2×2 to ~201×201×201 (up to ~8 million voxels/cubes),
         using 3D Perlin noise with ISO level 0.5. Each test measures processing time only.
-        Parallel tests use Web Workers for multi-threaded processing. Tests Voxel Counting, MC, and MC33 algorithms.
+        Compute kernels use Blood WebAssembly (with automatic JS fallback); parallel tests run Wasm inside Web Workers.
+        Tests Voxel Counting, MC, and MC33 algorithms.
     </div>
 
     <div class="control-panel">

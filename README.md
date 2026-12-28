@@ -62,6 +62,26 @@ python main.py
     └── tests-mc33-correctness.js   # MC33 correctness test logic
 ```
 
+## Performance (Blood WebAssembly)
+
+Heavy compute kernels (Voxel Counting, Marching Cubes, and Marching Cubes 33) are compiled from [Blood](https://bloodlang.dev) (`wasm/src/mc_wasm.blood`) to a standalone zero-import WebAssembly module (`static/mc_wasm.wasm`, 21 KB raw / 8.35 KB gzipped) with automatic JS fallback.
+
+At `201³` (8M cubes), Blood Wasm delivers **3.7×** faster voxel counting, **10.7×** faster MC, and **12.9×** faster MC33 while cutting peak RSS by up to **72.8%** (`1,165.7 MB → 316.8 MB`). See [benchmarks/RESULTS.md](benchmarks/RESULTS.md) for the full table.
+
+Rebuild the Wasm binary (requires Blood 0.0.25+, Clang, and `wasm-ld`):
+
+```bash
+cd wasm
+blood build . --target wasm32-unknown-unknown --emit cdylib --opt 3 -o ../static/mc_wasm.wasm
+```
+
+Run correctness checks and benchmarks:
+
+```bash
+node benchmarks/verify.mjs
+node benchmarks/bench.mjs --max-size 201
+```
+
 ## Dependencies
 
 ### Python
